@@ -58,10 +58,21 @@ export default function RoomDirectory({ tasks, onUpdateStatus, newTaskIds, activ
             <div className="flex items-center justify-between mb-6 border-b border-surface pb-4">
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-full bg-gold/20 text-gold-dark flex items-center justify-center font-bold font-display text-lg">
-                  {roomId}
+                  {roomId.substring(0, 2).toUpperCase()}
                 </span>
                 <div>
-                  <h3 className="font-semibold text-lg text-foreground">Room {roomId}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-lg text-foreground">Room {roomId}</h3>
+                    {(() => {
+                      const session = activeSessions.find(s => s.room_id === roomId);
+                      const guestName = session?.guest_name || (roomTasks.length > 0 ? roomTasks[0].guestName : null);
+                      return guestName ? (
+                        <span className="text-sm font-medium text-gold bg-gold/10 px-2 py-0.5 rounded-full">
+                          {guestName}
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
                   <p className="text-xs text-foreground-muted">{roomTasks.length} active request{roomTasks.length !== 1 && 's'}</p>
                 </div>
               </div>
