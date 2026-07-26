@@ -11,7 +11,7 @@ At Buddha Village, we believe in harmony with nature, respect for people, and mi
 
 TERMS & CONDITIONS
 
-1. I shall maintain respectful behaviour towards the property, natural surroundings, staff members, and fellow guests at all times.
+1. I shall maintain respectful behavior towards the property, natural surroundings, staff members, and fellow guests at all times.
 2. Consumption, possession, or use of drugs, narcotics, alcohol, or any illegal substances is strictly prohibited within the premises.
 3. Buddha Village shall not be held responsible for any illegal or unlawful activities carried out by any guest or member of their group.
 4. Entering, swimming in, or going close to the lake is strictly prohibited. Any violation is entirely at the guest's own risk, and the management will not be liable for accidents, injuries, or loss.
@@ -19,7 +19,7 @@ TERMS & CONDITIONS
 6. The management reserves the right to deny services or ask any guest to vacate the premises without refund in case of any violation.
 7. Pets are allowed only for the Day Pass package and are not permitted for overnight stays.
 8. All guests must present a valid government-issued ID proof at check-in.
-9. Full payment must be completed at the time of booking or check-in.
+9. Full payment must be made in advance to confirm the booking.
 10. Guests must check out on or before the designated check-out time.
 11. Eating, drinking, and smoking are strictly prohibited inside the rooms.
 12. Outside food and beverages are not allowed.
@@ -36,7 +36,9 @@ TERMS & CONDITIONS
 23. Lost and found items will be retained for a limited period; shipping costs are borne by the guest.
 24. Commercial photography, filming, or drone operations require prior permission.
 25. Any emergency, accident, or injury must be reported immediately.
-26. By signing this declaration, guests agree to abide by all Terms & Conditions. Violation releases The Buddha Village, its owners, and staff from liability arising from such violations.`;
+26. Guests participating in activities and games must follow all safety instructions provided by the management. Failure to follow these instructions will be at the participant’s own risk. Wearing a life jacket while kayaking is mandatory. Any participant who fails to wear a life jacket will do so at their own risk, and the participant and/or group will bear full responsibility for any consequences arising from such non-compliance.
+27. For individual or group bookings, the person making the booking assumes responsibility for ensuring appropriate conduct by all members included in the booking.
+28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.\`;
 
 export default function ConsentsPage() {
   const [consents, setConsents] = useState<any[]>([]);
