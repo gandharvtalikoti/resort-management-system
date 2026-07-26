@@ -99,6 +99,8 @@ func main() {
 	protectedResort.Get("/consents", consentHandler.GetConsents)
 	protectedResort.Get("/sessions", consentHandler.GetActiveSessions)
 	protectedResort.Post("/sessions/:room_id/checkout", consentHandler.Checkout)
+	protectedResort.Get("/bills", consentHandler.GetBills)
+	protectedResort.Get("/sessions/:room_id/bill", consentHandler.GetLiveBill)
 
 	// --- WebSocket Route ---
 

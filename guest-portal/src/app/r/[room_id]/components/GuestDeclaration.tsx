@@ -39,7 +39,7 @@ TERMS & CONDITIONS
 25. Any emergency, accident, or injury must be reported immediately.
 26. Guests participating in activities and games must follow all safety instructions provided by the management. Failure to follow these instructions will be at the participant’s own risk. Wearing a life jacket while kayaking is mandatory. Any participant who fails to wear a life jacket will do so at their own risk, and the participant and/or group will bear full responsibility for any consequences arising from such non-compliance.
 27. For individual or group bookings, the person making the booking assumes responsibility for ensuring appropriate conduct by all members included in the booking.
-28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.\`;
+28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.`;
 
 interface GuestDeclarationProps {
   roomId: string;
@@ -268,9 +268,39 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
             <div 
               ref={tcScrollRef}
               onScroll={handleScroll}
-              className="flex-1 overflow-y-auto bg-background-alt border border-surface rounded-xl p-5 text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed shadow-inner"
+              className="flex-1 overflow-y-auto bg-background-alt border border-surface rounded-xl p-5 md:p-6 text-sm leading-relaxed shadow-inner"
             >
-              {TC_TEXT}
+              {/* Title */}
+              <div className="text-center mb-6 pb-4 border-b border-surface">
+                <h3 className="text-base font-bold text-foreground tracking-wide uppercase">Guest Declaration &amp; Undertaking</h3>
+              </div>
+
+              {/* Intro */}
+              <p className="text-foreground/70 mb-6 italic text-[13px] leading-relaxed">
+                At Buddha Village, we believe in harmony with nature, respect for people, and mindful living. To help us maintain a safe, peaceful, and lawful environment for everyone, we request all guests to read and sign the following declaration.
+              </p>
+
+              {/* Section Title */}
+              <div className="flex items-center gap-2 mb-4">
+                <div className="h-px flex-1 bg-gradient-to-r from-gold/40 to-transparent"></div>
+                <h4 className="text-xs font-bold text-gold tracking-widest uppercase">Terms &amp; Conditions</h4>
+                <div className="h-px flex-1 bg-gradient-to-l from-gold/40 to-transparent"></div>
+              </div>
+
+              {/* Terms List */}
+              <ol className="space-y-3">
+                {TC_TEXT.split('\n').filter(line => /^\d+\./.test(line.trim())).map((line, idx) => {
+                  const text = line.replace(/^\d+\.\s*/, '');
+                  return (
+                    <li key={idx} className="flex gap-3 group">
+                      <span className="flex-shrink-0 w-7 h-7 rounded-lg bg-surface flex items-center justify-center text-[11px] font-bold text-gold mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span className="text-foreground/75 text-[13px] leading-relaxed pt-1">{text}</span>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
 
             {!hasScrolledToBottom && (

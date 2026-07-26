@@ -79,22 +79,24 @@ export default function RoomDirectory({ tasks, onUpdateStatus, newTaskIds, activ
               <div className="text-right">
                 <p className="text-[10px] uppercase tracking-widest text-foreground-muted mb-1">Active Tab</p>
                 <p className="text-xl font-display font-medium text-gold-dark mb-2">₹{totalPendingValue.toFixed(2)}</p>
-                <button
-                  onClick={async () => {
-                    if (confirm(`Are you sure you want to checkout Room ${roomId}? This will log the guest out of the portal.`)) {
-                      try {
-                        await checkoutRoom(roomId);
-                        alert(`Room ${roomId} checked out successfully.`);
-                        window.location.reload();
-                      } catch (err: any) {
-                        alert('Failed to checkout room: ' + err.message);
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    onClick={async () => {
+                      if (confirm(`Are you sure you want to checkout Room ${roomId}? This will log the guest out of the portal.`)) {
+                        try {
+                          await checkoutRoom(roomId);
+                          alert(`Room ${roomId} checked out successfully.`);
+                          window.location.reload();
+                        } catch (err: any) {
+                          alert('Failed to checkout room: ' + err.message);
+                        }
                       }
-                    }
-                  }}
-                  className="text-xs px-3 py-1.5 border border-red-500/20 text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
-                >
-                  Checkout Guest
-                </button>
+                    }}
+                    className="text-xs px-3 py-1.5 border border-red-500/20 text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
+                  >
+                    Checkout Guest
+                  </button>
+                </div>
               </div>
             </div>
 

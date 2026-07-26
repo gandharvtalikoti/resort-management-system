@@ -38,7 +38,7 @@ TERMS & CONDITIONS
 25. Any emergency, accident, or injury must be reported immediately.
 26. Guests participating in activities and games must follow all safety instructions provided by the management. Failure to follow these instructions will be at the participant’s own risk. Wearing a life jacket while kayaking is mandatory. Any participant who fails to wear a life jacket will do so at their own risk, and the participant and/or group will bear full responsibility for any consequences arising from such non-compliance.
 27. For individual or group bookings, the person making the booking assumes responsibility for ensuring appropriate conduct by all members included in the booking.
-28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.\`;
+28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.`;
 
 export default function ConsentsPage() {
   const [consents, setConsents] = useState<any[]>([]);

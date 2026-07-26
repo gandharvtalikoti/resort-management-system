@@ -29,6 +29,18 @@ export default function AdminSettingsDashboard() {
       bg: 'bg-emerald-500/10'
     },
     {
+      title: 'Guest Bills',
+      description: 'View, generate, and download guest bills and invoices.',
+      icon: (
+        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+        </svg>
+      ),
+      href: '/admin/bills',
+      color: 'text-purple-500',
+      bg: 'bg-purple-500/10'
+    },
+    {
       title: 'Staff Management',
       description: 'Add, remove, and update staff member accounts and roles.',
       icon: (

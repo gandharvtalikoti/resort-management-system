@@ -227,3 +227,27 @@ func (h *ConsentHandler) JoinSession(c *fiber.Ctx) error {
 		"session_token": token,
 	})
 }
+
+// GetBills handles GET /api/v1/resorts/:id/bills
+// Protected — staff only
+func (h *ConsentHandler) GetBills(c *fiber.Ctx) error {
+	resortID := c.Params("id")
+	bills := h.Store.GetBills(resortID)
+	return c.JSON(bills)
+}
+
+// GetLiveBill handles GET /api/v1/resorts/:id/sessions/:room_id/bill
+// Protected — staff only
+func (h *ConsentHandler) GetLiveBill(c *fiber.Ctx) error {
+	resortID := c.Params("id")
+	roomID := c.Params("room_id")
+
+	bill, err := h.Store.GetLiveBill(resortID, roomID)
+	if err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+			"error": "No active session found or failed to calculate bill",
+		})
+	}
+
+	return c.JSON(bill)
+}

@@ -172,3 +172,14 @@ type CreateConsentRequest struct {
 	SignatureData          string `json:"signature_data"`
 	TCVersion              string `json:"tc_version"`
 }
+
+type GuestBill struct {
+	ID        string    `json:"id" gorm:"primaryKey"`
+	ResortID  string    `json:"resort_id" gorm:"index"`
+	RoomID    string    `json:"room_id" gorm:"index"`
+	SessionID string    `json:"session_id"`
+	GuestName string    `json:"guest_name"`
+	Amount    float64   `json:"amount"`
+	ItemsJSON string    `json:"items_json" gorm:"type:text"` // JSON array of items
+	CreatedAt time.Time `json:"created_at"`
+}

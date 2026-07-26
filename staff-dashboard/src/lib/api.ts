@@ -159,3 +159,12 @@ export async function checkoutRoom(roomId: string): Promise<any> {
   });
 }
 
+// --- Bills ---
+
+export async function getBills(): Promise<any[]> {
+  return apiFetch<any[]>('/bills');
+}
+
+export async function getLiveBill(roomId: string): Promise<any> {
+  return apiFetch<any>(`/sessions/${roomId}/bill`);
+}

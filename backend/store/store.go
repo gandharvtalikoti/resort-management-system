@@ -1,10 +1,13 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"buddha-village/backend/database"
 	"buddha-village/backend/models"
+
+	"github.com/google/uuid"
 )
 
 // Store provides a wrapper around the database to keep the handler code mostly unchanged.
@@ -168,8 +171,51 @@ func (s *Store) GetActiveSessions(resortID string) []models.RoomSession {
 
 func (s *Store) CheckoutSession(resortID, roomID string) error {
 	now := database.DB.NowFunc()
-	err := database.DB.Model(&models.RoomSession{}).
-		Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).
+	
+	// Get the active session first
+	var session models.RoomSession
+	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
+	if err != nil {
+		return err
+	}
+
+	// Calculate final bill before cancelling
+	var orders []models.Order
+	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND status = 'completed'", resortID, roomID).Find(&orders)
+	
+	var total float64
+	var billItems []map[string]interface{}
+	
+	for _, order := range orders {
+		total += order.Total
+		for _, item := range order.Items {
+			billItems = append(billItems, map[string]interface{}{
+				"name": item.Name,
+				"quantity": item.Quantity,
+				"price": item.Price,
+				"total": item.Price * float64(item.Quantity),
+				"type": "Food Order",
+			})
+		}
+	}
+	
+	itemsJSON, _ := json.Marshal(billItems)
+
+	bill := models.GuestBill{
+		ID:        uuid.New().String(),
+		ResortID:  resortID,
+		RoomID:    roomID,
+		SessionID: session.ID,
+		GuestName: session.GuestName,
+		Amount:    total,
+		ItemsJSON: string(itemsJSON),
+		CreatedAt: now,
+	}
+	
+	database.DB.Create(&bill)
+
+	err = database.DB.Model(&models.RoomSession{}).
+		Where("id = ?", session.ID).
 		Updates(map[string]interface{}{
 			"is_active":      false,
 			"checked_out_at": now,
@@ -208,4 +254,52 @@ func (s *Store) JoinSession(resortID, roomID, guestName string) (string, error) 
 		return "", fmt.Errorf("could not join session: invalid guest name or no active session")
 	}
 	return session.ID, nil
+}
+
+func (s *Store) GetBills(resortID string) []models.GuestBill {
+	var bills []models.GuestBill
+	database.DB.Where("resort_id = ?", resortID).Order("created_at desc").Find(&bills)
+	return bills
+}
+
+func (s *Store) GetLiveBill(resortID, roomID string) (*models.GuestBill, error) {
+	var session models.RoomSession
+	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
+	if err != nil {
+		return nil, err
+	}
+
+	var orders []models.Order
+	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND status = 'completed'", resortID, roomID).Find(&orders)
+	
+	var total float64
+	var billItems []map[string]interface{}
+	
+	for _, order := range orders {
+		total += order.Total
+		for _, item := range order.Items {
+			billItems = append(billItems, map[string]interface{}{
+				"name": item.Name,
+				"quantity": item.Quantity,
+				"price": item.Price,
+				"total": item.Price * float64(item.Quantity),
+				"type": "Food Order",
+			})
+		}
+	}
+	
+	itemsJSON, _ := json.Marshal(billItems)
+
+	bill := models.GuestBill{
+		ID:        "live",
+		ResortID:  resortID,
+		RoomID:    roomID,
+		SessionID: session.ID,
+		GuestName: session.GuestName,
+		Amount:    total,
+		ItemsJSON: string(itemsJSON),
+		CreatedAt: database.DB.NowFunc(),
+	}
+
+	return &bill, nil
 }
