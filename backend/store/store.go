@@ -31,7 +31,13 @@ func (s *Store) GetOrders(resortID string) []models.Order {
 
 func (s *Store) GetOrdersByRoom(resortID, roomID string) []models.Order {
 	var orders []models.Order
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ?", resortID, roomID).Find(&orders)
+	// Only return orders for the current active session
+	session, err := s.GetActiveSession(resortID, roomID)
+	if err != nil {
+		// No active session — return empty
+		return orders
+	}
+	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&orders)
 	return orders
 }
 
@@ -63,7 +69,12 @@ func (s *Store) GetTickets(resortID string) []models.ServiceTicket {
 
 func (s *Store) GetTicketsByRoom(resortID, roomID string) []models.ServiceTicket {
 	var tickets []models.ServiceTicket
-	database.DB.Where("resort_id = ? AND room_id = ?", resortID, roomID).Find(&tickets)
+	// Only return tickets for the current active session
+	session, err := s.GetActiveSession(resortID, roomID)
+	if err != nil {
+		return tickets
+	}
+	database.DB.Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&tickets)
 	return tickets
 }
 
@@ -95,7 +106,12 @@ func (s *Store) GetBookings(resortID string) []models.AmenityBooking {
 
 func (s *Store) GetBookingsByRoom(resortID, roomID string) []models.AmenityBooking {
 	var bookings []models.AmenityBooking
-	database.DB.Where("resort_id = ? AND room_id = ?", resortID, roomID).Find(&bookings)
+	// Only return bookings for the current active session
+	session, err := s.GetActiveSession(resortID, roomID)
+	if err != nil {
+		return bookings
+	}
+	database.DB.Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&bookings)
 	return bookings
 }
 
@@ -171,7 +187,7 @@ func (s *Store) GetActiveSessions(resortID string) []models.RoomSession {
 
 func (s *Store) CheckoutSession(resortID, roomID string) error {
 	now := database.DB.NowFunc()
-	
+
 	// Get the active session first
 	var session models.RoomSession
 	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
@@ -181,24 +197,24 @@ func (s *Store) CheckoutSession(resortID, roomID string) error {
 
 	// Calculate final bill before cancelling
 	var orders []models.Order
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND status = 'completed'", resortID, roomID).Find(&orders)
-	
+	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ? AND status = 'completed'", resortID, roomID, session.ID).Find(&orders)
+
 	var total float64
 	var billItems []map[string]interface{}
-	
+
 	for _, order := range orders {
 		total += order.Total
 		for _, item := range order.Items {
 			billItems = append(billItems, map[string]interface{}{
-				"name": item.Name,
+				"name":     item.Name,
 				"quantity": item.Quantity,
-				"price": item.Price,
-				"total": item.Price * float64(item.Quantity),
-				"type": "Food Order",
+				"price":    item.Price,
+				"total":    item.Price * float64(item.Quantity),
+				"type":     "Food Order",
 			})
 		}
 	}
-	
+
 	itemsJSON, _ := json.Marshal(billItems)
 
 	bill := models.GuestBill{
@@ -211,7 +227,7 @@ func (s *Store) CheckoutSession(resortID, roomID string) error {
 		ItemsJSON: string(itemsJSON),
 		CreatedAt: now,
 	}
-	
+
 	database.DB.Create(&bill)
 
 	err = database.DB.Model(&models.RoomSession{}).
@@ -225,14 +241,14 @@ func (s *Store) CheckoutSession(resortID, roomID string) error {
 		return err
 	}
 
-	// Cancel active orders for this room
+	// Cancel active orders for this session
 	database.DB.Model(&models.Order{}).
-		Where("resort_id = ? AND room_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID).
+		Where("resort_id = ? AND room_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID, session.ID).
 		Update("status", "cancelled")
 
-	// Cancel active tickets for this room
+	// Cancel active tickets for this session
 	database.DB.Model(&models.ServiceTicket{}).
-		Where("resort_id = ? AND room_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID).
+		Where("resort_id = ? AND room_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID, session.ID).
 		Update("status", "cancelled")
 
 	return nil
@@ -270,24 +286,24 @@ func (s *Store) GetLiveBill(resortID, roomID string) (*models.GuestBill, error) 
 	}
 
 	var orders []models.Order
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND status = 'completed'", resortID, roomID).Find(&orders)
-	
+	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ? AND status = 'completed'", resortID, roomID, session.ID).Find(&orders)
+
 	var total float64
 	var billItems []map[string]interface{}
-	
+
 	for _, order := range orders {
 		total += order.Total
 		for _, item := range order.Items {
 			billItems = append(billItems, map[string]interface{}{
-				"name": item.Name,
+				"name":     item.Name,
 				"quantity": item.Quantity,
-				"price": item.Price,
-				"total": item.Price * float64(item.Quantity),
-				"type": "Food Order",
+				"price":    item.Price,
+				"total":    item.Price * float64(item.Quantity),
+				"type":     "Food Order",
 			})
 		}
 	}
-	
+
 	itemsJSON, _ := json.Marshal(billItems)
 
 	bill := models.GuestBill{

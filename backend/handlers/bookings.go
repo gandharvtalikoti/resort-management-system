@@ -128,6 +128,7 @@ func (h *BookingHandler) CreateBooking(c *fiber.Ctx) error {
 			ID:          uuid.New().String(),
 			ResortID:    resortID,
 			RoomID:      req.RoomID,
+			SessionID:   token,
 			GuestName:   req.GuestName,
 			AmenityType: req.AmenityType,
 			TimeSlot:    slot,

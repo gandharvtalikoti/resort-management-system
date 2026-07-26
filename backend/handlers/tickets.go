@@ -65,6 +65,7 @@ func (h *TicketHandler) CreateTicket(c *fiber.Ctx) error {
 		ID:        uuid.New().String(),
 		ResortID:  resortID,
 		RoomID:    req.RoomID,
+		SessionID: token,
 		GuestName: req.GuestName,
 		Type:      req.Type,
 		Status:    "new",

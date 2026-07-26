@@ -42,6 +42,7 @@ type Order struct {
 	ID        string      `json:"id" gorm:"primaryKey"`
 	ResortID  string      `json:"resort_id" gorm:"index"`
 	RoomID    string      `json:"room_id" gorm:"index"`
+	SessionID string      `json:"session_id" gorm:"index"`
 	GuestName string      `json:"guest_name"`
 	Items     []OrderItem `json:"items" gorm:"foreignKey:OrderID"`
 	Status    string      `json:"status"` // "new", "assigned", "in_progress", "completed"
@@ -55,6 +56,7 @@ type ServiceTicket struct {
 	ID        string    `json:"id" gorm:"primaryKey"`
 	ResortID  string    `json:"resort_id" gorm:"index"`
 	RoomID    string    `json:"room_id" gorm:"index"`
+	SessionID string    `json:"session_id" gorm:"index"`
 	GuestName string    `json:"guest_name"`
 	Type      string    `json:"type"` // "towels", "water", "cleaning", "buggy", "emergency"
 	Status    string    `json:"status"` // "new", "assigned", "in_progress", "completed"
@@ -70,6 +72,7 @@ type AmenityBooking struct {
 	ID          string    `json:"id" gorm:"primaryKey"`
 	ResortID    string    `json:"resort_id" gorm:"index"`
 	RoomID      string    `json:"room_id" gorm:"index"`
+	SessionID   string    `json:"session_id" gorm:"index"`
 	GuestName   string    `json:"guest_name"`
 	AmenityType string    `json:"amenity_type"` // "kayaking", "boating", "fishing", "bonfire"
 	TimeSlot    string    `json:"time_slot"`
