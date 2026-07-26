@@ -376,7 +376,7 @@ export default function StaffDashboard() {
                 </div>
                 {count > 0 && (
                   <span className={`text-xs font-bold px-2 py-1 rounded-md ${
-                    isActive ? 'bg-foreground text-gold' : 'bg-surface-hover text-foreground-muted'
+                    isActive ? 'bg-foreground text-black' : 'bg-surface-hover text-foreground-muted'
                   }`}>
                     {count}
                   </span>
