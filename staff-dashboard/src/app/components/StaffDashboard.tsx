@@ -399,7 +399,7 @@ export default function StaffDashboard() {
 
       {/* Main Area */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-background/50 relative">
-        <header className="px-8 py-6 border-b border-surface bg-white/50 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
+        <header className="px-8 py-6 border-b border-surface bg-background/80 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
           <div>
             <h2 className="text-2xl font-display font-semibold capitalize flex items-center">
               {getRoleIcon(selectedRole)} <span className="ml-3">{selectedRole} Dashboard</span>

@@ -158,6 +158,9 @@ export default function ConsentsPage() {
           <h1 className="text-3xl font-display text-white">Guest Consents</h1>
           <p className="text-gray-400 mt-2">Digital audit trail of signed declarations</p>
         </div>
+        <a href="/admin" className="text-gray-400 hover:text-white transition-colors flex items-center gap-2">
+          ← Back to Admin Settings
+        </a>
       </div>
 
       {error && (

@@ -1,136 +1,81 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { getStaff, createStaff, deleteStaff } from '@/lib/api';
+import Link from 'next/link';
 
-export default function AdminPage() {
-  const [staff, setStaff] = useState<any[]>([]);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState('staffworkers');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    loadStaff();
-  }, []);
-
-  const loadStaff = async () => {
-    try {
-      const data = await getStaff();
-      setStaff(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load staff');
-    } finally {
-      setLoading(false);
+export default function AdminSettingsDashboard() {
+  const options = [
+    {
+      title: 'Manage Menu',
+      description: 'Configure and update the restaurant and room service menus.',
+      icon: (
+        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      ),
+      href: '/admin/menu',
+      color: 'text-blue-500',
+      bg: 'bg-blue-500/10'
+    },
+    {
+      title: 'Guest Consents',
+      description: 'Review and manage guest consent forms and policies.',
+      icon: (
+        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      ),
+      href: '/admin/consents',
+      color: 'text-emerald-500',
+      bg: 'bg-emerald-500/10'
+    },
+    {
+      title: 'Staff Management',
+      description: 'Add, remove, and update staff member accounts and roles.',
+      icon: (
+        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+        </svg>
+      ),
+      href: '/admin/staff',
+      color: 'text-amber-500',
+      bg: 'bg-amber-500/10'
     }
-  };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await createStaff(username, password, role);
-      setUsername('');
-      setPassword('');
-      loadStaff();
-    } catch (err: any) {
-      setError(err.message || 'Failed to create staff');
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this staff member?')) return;
-    try {
-      await deleteStaff(id);
-      loadStaff();
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete staff');
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8">Loading...</div>;
-  }
+  ];
 
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="p-8 max-w-6xl mx-auto animate-fade-in">
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-display font-bold">Staff Management</h1>
-        <div className="flex gap-4">
-          <a href="/admin/consents" className="text-foreground hover:underline">Guest Consents</a>
-          <a href="/admin/menu" className="text-foreground hover:underline">Manage Menu</a>
-          <a href="/" className="text-foreground hover:underline">← Back to Dashboard</a>
+        <div>
+          <h1 className="text-3xl font-display font-bold">Admin Settings</h1>
+          <p className="text-foreground-muted mt-2">Manage your system configurations and staff members.</p>
         </div>
+        <Link href="/" className="text-foreground hover:text-gold transition-colors flex items-center gap-2">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Back to Dashboard
+        </Link>
       </div>
 
-      {error && <div className="bg-red-500/10 text-red-500 border border-red-500/20 p-4 rounded mb-8">{error}</div>}
-
-      <div className="bg-background-alt p-6 rounded-xl shadow-sm mb-8">
-        <h2 className="text-xl font-bold mb-4">Add New Staff</h2>
-        <form onSubmit={handleCreate} className="flex gap-4 items-end">
-          <div className="flex-1">
-            <label className="block text-sm font-medium mb-1">Username</label>
-            <input 
-              required
-              className="w-full border border-surface bg-background text-foreground p-2 rounded focus:outline-none focus:ring-1 focus:ring-gold" 
-              value={username} 
-              onChange={e => setUsername(e.target.value)} 
-            />
-          </div>
-          <div className="flex-1">
-            <label className="block text-sm font-medium mb-1">Password</label>
-            <input 
-              required
-              type="password"
-              className="w-full border border-surface bg-background text-foreground p-2 rounded focus:outline-none focus:ring-1 focus:ring-gold" 
-              value={password} 
-              onChange={e => setPassword(e.target.value)} 
-            />
-          </div>
-          <div className="flex-1">
-            <label className="block text-sm font-medium mb-1">Role</label>
-            <select 
-              className="w-full border p-2 rounded bg-background-alt"
-              value={role}
-              onChange={e => setRole(e.target.value)}
-            >
-              <option value="staffworkers">Staff Worker</option>
-              <option value="ADMIN">Admin</option>
-            </select>
-          </div>
-          <button type="submit" className="bg-foreground text-background px-6 py-2 rounded font-medium hover:bg-foreground/90 h-[42px]">
-            Create
-          </button>
-        </form>
-      </div>
-
-      <div className="bg-background-alt rounded-xl shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-surface border-b border-surface">
-              <th className="p-4 font-medium">Username</th>
-              <th className="p-4 font-medium">Role</th>
-              <th className="p-4 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {staff.map(user => (
-              <tr key={user.id} className="border-b border-surface last:border-0 hover:bg-surface">
-                <td className="p-4">{user.username}</td>
-                <td className="p-4"><span className={`px-2 py-1 rounded text-xs font-bold ${user.role === 'ADMIN' ? 'bg-gold text-foreground' : 'bg-surface-hover text-foreground'}`}>{user.role}</span></td>
-                <td className="p-4 text-right">
-                  <button 
-                    onClick={() => handleDelete(user.id)}
-                    className="text-red-500 hover:text-red-700 text-sm font-medium"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {options.map((option) => (
+          <Link key={option.title} href={option.href} className="group block">
+            <div className="bg-background-alt p-6 rounded-2xl shadow-sm border border-surface hover:border-gold/50 transition-all duration-300 hover:shadow-md hover:-translate-y-1 h-full flex flex-col">
+              <div className={`${option.bg} ${option.color} w-16 h-16 rounded-xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300`}>
+                {option.icon}
+              </div>
+              <h2 className="text-xl font-bold mb-2 group-hover:text-gold transition-colors">{option.title}</h2>
+              <p className="text-foreground-muted flex-1">{option.description}</p>
+              
+              <div className="mt-6 flex items-center text-sm font-medium text-foreground group-hover:text-gold transition-colors">
+                Manage setting
+                <svg className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                </svg>
+              </div>
+            </div>
+          </Link>
+        ))}
       </div>
     </div>
   );

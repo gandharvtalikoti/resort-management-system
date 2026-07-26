@@ -79,8 +79,7 @@ export default function AdminMenuPage() {
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-3xl font-display font-bold">Menu Management</h1>
         <div className="flex gap-4">
-          <a href="/admin" className="text-foreground hover:underline">Manage Staff</a>
-          <a href="/" className="text-foreground hover:underline">← Back to Dashboard</a>
+          <a href="/admin" className="text-foreground hover:underline">← Back to Admin Settings</a>
         </div>
       </div>
 
