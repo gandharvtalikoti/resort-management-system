@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 
 interface Booking {
   id: string;
-  room_id: string;
+  room_names: string[];
   guest_name: string;
   amenity_type: string;
   time_slot: string;
@@ -79,7 +79,7 @@ export default function AmenitiesDirectory({ bookings }: AmenitiesDirectoryProps
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-foreground-muted uppercase tracking-widest mb-1">Room</p>
-                  <p className="font-display font-semibold text-lg text-gold-dark">{booking.room_id}</p>
+                  <p className="font-display font-semibold text-lg text-gold-dark truncate max-w-[150px]">{booking.room_names?.join(', ')}</p>
                 </div>
               </div>
             </div>

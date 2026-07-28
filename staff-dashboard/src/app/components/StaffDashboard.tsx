@@ -140,7 +140,7 @@ export default function StaffDashboard() {
       case 'new_order': {
         const order = lastMsg.payload as Order;
         const itemsText = order.items.map(i => `${i.quantity} ${i.name}`).join(', ');
-        playNotification(`New order from room ${order.room_id}. Guest ${order.guest_name} has requested ${itemsText}.`);
+        playNotification(`New order from room ${order.room_names[0]}. Guest ${order.guest_name} has requested ${itemsText}.`);
         
         setOrders(prev => {
           if (prev.find(o => o.id === order.id)) return prev;
@@ -161,11 +161,11 @@ export default function StaffDashboard() {
       case 'new_ticket': {
         const ticket = lastMsg.payload as ServiceTicket;
         if (ticket.type === 'bill_request') {
-          playNotification(`Room ${ticket.room_id}. Guest ${ticket.guest_name} has requested the bill.`);
+          playNotification(`Room ${ticket.room_names[0]}. Guest ${ticket.guest_name} has requested the bill.`);
         } else if (ticket.type === 'ebill_request') {
-          playNotification(`Room ${ticket.room_id}. Guest ${ticket.guest_name} has requested an E-Bill.`);
+          playNotification(`Room ${ticket.room_names[0]}. Guest ${ticket.guest_name} has requested an E-Bill.`);
         } else {
-          playNotification(`New service request from room ${ticket.room_id}. Guest ${ticket.guest_name} needs ${ticket.type}.`);
+          playNotification(`New service request from room ${ticket.room_names[0]}. Guest ${ticket.guest_name} needs ${ticket.type}.`);
         }
 
         setTickets(prev => {
@@ -186,7 +186,7 @@ export default function StaffDashboard() {
         break;
       case 'new_booking': {
         const booking = lastMsg.payload;
-        playNotification(`Room ${booking.room_id}. Guest ${booking.guest_name} booked ${booking.amenity_type} at ${booking.time_slot}.`);
+        playNotification(`Room ${booking.room_names?.[0]}. Guest ${booking.guest_name} booked ${booking.amenity_type} at ${booking.time_slot}.`);
         setBookings(prev => {
           if (prev.find(b => b.id === booking.id)) return prev;
           return [...prev, booking];
@@ -203,7 +203,9 @@ export default function StaffDashboard() {
       }
       case 'checkout_session': {
         const payload = lastMsg.payload;
-        setActiveSessions(prev => prev.filter(s => s.room_id !== payload.room_id));
+        // The payload might only contain the room_id that checked out, or a session_id
+        // Since we are changing to session checkouts, let's just refresh active sessions
+        getActiveSessions().then(setActiveSessions).catch(console.error);
         break;
       }
     }
@@ -214,7 +216,7 @@ export default function StaffDashboard() {
     const orderTasks: TaskItem[] = orders.map(o => ({
       id: o.id,
       type: 'order',
-      roomId: o.room_id,
+      roomNames: o.room_names || [],
       guestName: o.guest_name,
       status: o.status,
       priority: 'normal',
@@ -232,7 +234,7 @@ export default function StaffDashboard() {
       return {
         id: t.id,
         type: 'ticket',
-        roomId: t.room_id,
+        roomNames: t.room_names || [],
         guestName: t.guest_name,
         status: t.status,
         priority: t.priority,

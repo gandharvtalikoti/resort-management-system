@@ -29,15 +29,9 @@ func (s *Store) GetOrders(resortID string) []models.Order {
 	return orders
 }
 
-func (s *Store) GetOrdersByRoom(resortID, roomID string) []models.Order {
+func (s *Store) GetOrdersBySession(resortID, sessionID string) []models.Order {
 	var orders []models.Order
-	// Only return orders for the current active session
-	session, err := s.GetActiveSession(resortID, roomID)
-	if err != nil {
-		// No active session — return empty
-		return orders
-	}
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&orders)
+	database.DB.Preload("Items").Where("resort_id = ? AND session_id = ?", resortID, sessionID).Find(&orders)
 	return orders
 }
 
@@ -67,14 +61,9 @@ func (s *Store) GetTickets(resortID string) []models.ServiceTicket {
 	return tickets
 }
 
-func (s *Store) GetTicketsByRoom(resortID, roomID string) []models.ServiceTicket {
+func (s *Store) GetTicketsBySession(resortID, sessionID string) []models.ServiceTicket {
 	var tickets []models.ServiceTicket
-	// Only return tickets for the current active session
-	session, err := s.GetActiveSession(resortID, roomID)
-	if err != nil {
-		return tickets
-	}
-	database.DB.Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&tickets)
+	database.DB.Where("resort_id = ? AND session_id = ?", resortID, sessionID).Find(&tickets)
 	return tickets
 }
 
@@ -104,14 +93,9 @@ func (s *Store) GetBookings(resortID string) []models.AmenityBooking {
 	return bookings
 }
 
-func (s *Store) GetBookingsByRoom(resortID, roomID string) []models.AmenityBooking {
+func (s *Store) GetBookingsBySession(resortID, sessionID string) []models.AmenityBooking {
 	var bookings []models.AmenityBooking
-	// Only return bookings for the current active session
-	session, err := s.GetActiveSession(resortID, roomID)
-	if err != nil {
-		return bookings
-	}
-	database.DB.Where("resort_id = ? AND room_id = ? AND session_id = ?", resortID, roomID, session.ID).Find(&bookings)
+	database.DB.Where("resort_id = ? AND session_id = ?", resortID, sessionID).Find(&bookings)
 	return bookings
 }
 
@@ -128,19 +112,31 @@ func (s *Store) GetActiveRooms(resortID string) int {
 	var activeOrders []string
 	database.DB.Model(&models.Order{}).
 		Where("resort_id = ? AND status NOT IN ('completed', 'cancelled')", resortID).
-		Pluck("room_id", &activeOrders)
+		Pluck("room_names", &activeOrders)
 
 	var activeTickets []string
 	database.DB.Model(&models.ServiceTicket{}).
 		Where("resort_id = ? AND status NOT IN ('completed', 'cancelled')", resortID).
-		Pluck("room_id", &activeTickets)
+		Pluck("room_names", &activeTickets)
 
+	// Since room_names is a JSON string, we can just count unique JSON strings for now
+	// to approximate active groups, or parse them to count individual rooms.
 	rooms := make(map[string]bool)
-	for _, roomID := range activeOrders {
-		rooms[roomID] = true
+	for _, roomJSON := range activeOrders {
+		var names []string
+		if err := json.Unmarshal([]byte(roomJSON), &names); err == nil {
+			for _, name := range names {
+				rooms[name] = true
+			}
+		}
 	}
-	for _, roomID := range activeTickets {
-		rooms[roomID] = true
+	for _, roomJSON := range activeTickets {
+		var names []string
+		if err := json.Unmarshal([]byte(roomJSON), &names); err == nil {
+			for _, name := range names {
+				rooms[name] = true
+			}
+		}
 	}
 
 	return len(rooms)
@@ -158,9 +154,10 @@ func (s *Store) GetConsents(resortID string) []models.GuestConsent {
 	return consents
 }
 
-func (s *Store) GetConsentsByRoom(resortID, roomID string) []models.GuestConsent {
+func (s *Store) GetConsentsByRoom(resortID, roomName string) []models.GuestConsent {
 	var consents []models.GuestConsent
-	database.DB.Where("resort_id = ? AND room_id = ?", resortID, roomID).Order("created_at DESC").Find(&consents)
+	likePattern := `%"` + roomName + `"%`
+	database.DB.Where("resort_id = ? AND room_names ILIKE ?", resortID, likePattern).Order("created_at DESC").Find(&consents)
 	return consents
 }
 
@@ -170,9 +167,10 @@ func (s *Store) AddSession(session models.RoomSession) error {
 	return database.DB.Create(&session).Error
 }
 
-func (s *Store) GetActiveSession(resortID, roomID string) (*models.RoomSession, error) {
+func (s *Store) GetActiveSession(resortID, roomName string) (*models.RoomSession, error) {
 	var session models.RoomSession
-	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
+	likePattern := `%"` + roomName + `"%`
+	err := database.DB.Where("resort_id = ? AND is_active = ? AND room_names ILIKE ?", resortID, true, likePattern).First(&session).Error
 	if err != nil {
 		return nil, err
 	}
@@ -185,19 +183,18 @@ func (s *Store) GetActiveSessions(resortID string) []models.RoomSession {
 	return sessions
 }
 
-func (s *Store) CheckoutSession(resortID, roomID string) error {
+func (s *Store) CheckoutSession(resortID, roomName string) error {
 	now := database.DB.NowFunc()
 
 	// Get the active session first
-	var session models.RoomSession
-	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
+	session, err := s.GetActiveSession(resortID, roomName)
 	if err != nil {
 		return err
 	}
 
 	// Calculate final bill before cancelling
 	var orders []models.Order
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ? AND status = 'completed'", resortID, roomID, session.ID).Find(&orders)
+	database.DB.Preload("Items").Where("resort_id = ? AND session_id = ? AND status = 'completed'", resortID, session.ID).Find(&orders)
 
 	var total float64
 	var billItems []map[string]interface{}
@@ -220,7 +217,7 @@ func (s *Store) CheckoutSession(resortID, roomID string) error {
 	bill := models.GuestBill{
 		ID:        uuid.New().String(),
 		ResortID:  resortID,
-		RoomID:    roomID,
+		RoomNames: session.RoomNames,
 		SessionID: session.ID,
 		GuestName: session.GuestName,
 		Amount:    total,
@@ -243,29 +240,30 @@ func (s *Store) CheckoutSession(resortID, roomID string) error {
 
 	// Cancel active orders for this session
 	database.DB.Model(&models.Order{}).
-		Where("resort_id = ? AND room_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID, session.ID).
+		Where("resort_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, session.ID).
 		Update("status", "cancelled")
 
 	// Cancel active tickets for this session
 	database.DB.Model(&models.ServiceTicket{}).
-		Where("resort_id = ? AND room_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, roomID, session.ID).
+		Where("resort_id = ? AND session_id = ? AND status NOT IN ('completed', 'cancelled')", resortID, session.ID).
 		Update("status", "cancelled")
 
 	return nil
 }
 
-func (s *Store) ValidateSessionToken(resortID, roomID, token string) bool {
+func (s *Store) ValidateSessionToken(resortID, roomName, token string) bool {
 	var count int64
 	database.DB.Model(&models.RoomSession{}).
-		Where("resort_id = ? AND room_id = ? AND id = ? AND is_active = ?", resortID, roomID, token, true).
+		Where("resort_id = ? AND id = ? AND is_active = ?", resortID, token, true).
 		Count(&count)
 	return count > 0
 }
 
-func (s *Store) JoinSession(resortID, roomID, guestName string) (string, error) {
+func (s *Store) JoinSession(resortID, roomName, guestName string) (string, error) {
 	var session models.RoomSession
 	// Must match the active session and the guest name (case-insensitive for convenience)
-	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ? AND LOWER(guest_name) = LOWER(?)", resortID, roomID, true, guestName).First(&session).Error
+	likePattern := `%"` + roomName + `"%`
+	err := database.DB.Where("resort_id = ? AND is_active = ? AND room_names ILIKE ? AND LOWER(guest_name) = LOWER(?)", resortID, true, likePattern, guestName).First(&session).Error
 	if err != nil {
 		return "", fmt.Errorf("could not join session: invalid guest name or no active session")
 	}
@@ -278,15 +276,14 @@ func (s *Store) GetBills(resortID string) []models.GuestBill {
 	return bills
 }
 
-func (s *Store) GetLiveBill(resortID, roomID string) (*models.GuestBill, error) {
-	var session models.RoomSession
-	err := database.DB.Where("resort_id = ? AND room_id = ? AND is_active = ?", resortID, roomID, true).First(&session).Error
+func (s *Store) GetLiveBill(resortID, roomName string) (*models.GuestBill, error) {
+	session, err := s.GetActiveSession(resortID, roomName)
 	if err != nil {
 		return nil, err
 	}
 
 	var orders []models.Order
-	database.DB.Preload("Items").Where("resort_id = ? AND room_id = ? AND session_id = ? AND status = 'completed'", resortID, roomID, session.ID).Find(&orders)
+	database.DB.Preload("Items").Where("resort_id = ? AND session_id = ? AND status = 'completed'", resortID, session.ID).Find(&orders)
 
 	var total float64
 	var billItems []map[string]interface{}
@@ -309,7 +306,7 @@ func (s *Store) GetLiveBill(resortID, roomID string) (*models.GuestBill, error) 
 	bill := models.GuestBill{
 		ID:        "live",
 		ResortID:  resortID,
-		RoomID:    roomID,
+		RoomNames: session.RoomNames,
 		SessionID: session.ID,
 		GuestName: session.GuestName,
 		Amount:    total,

@@ -51,9 +51,9 @@ func (h *BookingHandler) CreateBooking(c *fiber.Ctx) error {
 		})
 	}
 
-	if req.RoomID == "" || req.AmenityType == "" || req.TimeSlot == "" {
+	if len(req.RoomNames) == 0 || req.AmenityType == "" || req.TimeSlot == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "room_id, amenity_type, and time_slot are required",
+			"error": "room_names, amenity_type, and time_slot are required",
 		})
 	}
 
@@ -65,7 +65,7 @@ func (h *BookingHandler) CreateBooking(c *fiber.Ctx) error {
 	}
 	token := authHeader[7:]
 
-	if !h.Store.ValidateSessionToken(resortID, req.RoomID, token) {
+	if !h.Store.ValidateSessionToken(resortID, req.RoomNames[0], token) {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"error": "Invalid or expired session token",
 		})
@@ -127,7 +127,7 @@ func (h *BookingHandler) CreateBooking(c *fiber.Ctx) error {
 		booking := models.AmenityBooking{
 			ID:          uuid.New().String(),
 			ResortID:    resortID,
-			RoomID:      req.RoomID,
+			RoomNames:   req.RoomNames,
 			SessionID:   token,
 			GuestName:   req.GuestName,
 			AmenityType: req.AmenityType,
@@ -163,11 +163,11 @@ func (h *BookingHandler) CreateBooking(c *fiber.Ctx) error {
 // GetBookings handles GET /api/v1/resorts/:id/bookings
 func (h *BookingHandler) GetBookings(c *fiber.Ctx) error {
 	resortID := c.Params("id")
-	roomID := c.Query("room_id")
+	sessionID := c.Query("session_id") // changed from room_id
 
 	var bookings []models.AmenityBooking
-	if roomID != "" {
-		bookings = h.Store.GetBookingsByRoom(resortID, roomID)
+	if sessionID != "" {
+		bookings = h.Store.GetBookingsBySession(resortID, sessionID)
 	} else {
 		bookings = h.Store.GetBookings(resortID)
 	}

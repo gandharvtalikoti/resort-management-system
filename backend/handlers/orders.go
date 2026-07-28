@@ -32,9 +32,9 @@ func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
 		})
 	}
 
-	if req.RoomID == "" || len(req.Items) == 0 {
+	if len(req.RoomNames) == 0 || len(req.Items) == 0 {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "room_id and items are required",
+			"error": "room_names and items are required",
 		})
 	}
 
@@ -46,7 +46,7 @@ func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
 	}
 	token := authHeader[7:]
 
-	if !h.Store.ValidateSessionToken(resortID, req.RoomID, token) {
+	if !h.Store.ValidateSessionToken(resortID, req.RoomNames[0], token) {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"error": "Invalid or expired session token",
 		})
@@ -63,7 +63,7 @@ func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
 	order := models.Order{
 		ID:        uuid.New().String(),
 		ResortID:  resortID,
-		RoomID:    req.RoomID,
+		RoomNames: req.RoomNames,
 		SessionID: token,
 		GuestName: req.GuestName,
 		Items:     req.Items,
@@ -95,11 +95,11 @@ func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
 // GetOrders handles GET /api/v1/resorts/:id/orders
 func (h *OrderHandler) GetOrders(c *fiber.Ctx) error {
 	resortID := c.Params("id")
-	roomID := c.Query("room_id")
+	sessionID := c.Query("session_id")
 
 	var orders []models.Order
-	if roomID != "" {
-		orders = h.Store.GetOrdersByRoom(resortID, roomID)
+	if sessionID != "" {
+		orders = h.Store.GetOrdersBySession(resortID, sessionID)
 	} else {
 		orders = h.Store.GetOrders(resortID)
 	}

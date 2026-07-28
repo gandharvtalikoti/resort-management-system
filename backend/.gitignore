@@ -1,5 +1,6 @@
 # Binaries
 buddha-village
+server
 *.exe
 *.exe~
 *.dll

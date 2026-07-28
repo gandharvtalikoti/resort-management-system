@@ -115,9 +115,9 @@ export default function BillsPage() {
     doc.setFont('helvetica', 'bold');
     doc.text(bill.guest_name, margin + 32, y);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Room:`, pageWidth - margin - 40, y);
+    doc.text(`Room:`, pageWidth - margin - 50, y);
     doc.setFont('helvetica', 'bold');
-    doc.text(bill.room_id, pageWidth - margin - 25, y);
+    doc.text(bill.room_names?.join(', ') || '', pageWidth - margin - 35, y);
     y += 8;
 
     doc.setFont('helvetica', 'normal');
@@ -200,7 +200,7 @@ export default function BillsPage() {
     doc.text('Thank you for staying at Buddha Village.', pageWidth / 2, footerY, { align: 'center' });
     doc.text('We hope to see you again!', pageWidth / 2, footerY + 4, { align: 'center' });
 
-    doc.save(`Bill_${bill.guest_name}_${bill.room_id}_${new Date(bill.created_at).toISOString().split('T')[0]}.pdf`);
+    doc.save(`Bill_${bill.guest_name}_${bill.room_names?.[0] || 'Room'}_${new Date(bill.created_at).toISOString().split('T')[0]}.pdf`);
   };
 
   const parsedItems = (bill: any) => {
@@ -251,7 +251,7 @@ export default function BillsPage() {
           <div className="flex justify-between items-start mb-6">
             <div>
               <h2 className="text-xl font-bold text-white">{selectedBill.guest_name}</h2>
-              <p className="text-gray-400 text-sm mt-1">Room: {selectedBill.room_id} • {selectedBill.id === 'live' ? 'Live Bill' : `Bill #${selectedBill.id.substring(0, 8).toUpperCase()}`}</p>
+              <p className="text-gray-400 text-sm mt-1">Room: {selectedBill.room_names?.join(', ')} • {selectedBill.id === 'live' ? 'Live Bill' : `Bill #${selectedBill.id.substring(0, 8).toUpperCase()}`}</p>
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -328,7 +328,7 @@ export default function BillsPage() {
               <div className="flex items-start justify-between mb-3">
                 <div>
                   <h3 className="font-bold text-white group-hover:text-gold transition-colors">{bill.guest_name}</h3>
-                  <p className="text-xs text-foreground-muted">Room: {bill.room_id}</p>
+                  <p className="text-xs text-foreground-muted">Room: {bill.room_names?.join(', ')}</p>
                 </div>
                 <span className="text-lg font-display font-bold text-gold">₹{(bill.amount || 0).toFixed(2)}</span>
               </div>

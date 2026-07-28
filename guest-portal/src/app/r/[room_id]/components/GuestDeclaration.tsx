@@ -37,9 +37,10 @@ TERMS & CONDITIONS
 23. Lost and found items will be retained for a limited period; shipping costs are borne by the guest.
 24. Commercial photography, filming, or drone operations require prior permission.
 25. Any emergency, accident, or injury must be reported immediately.
-26. Guests participating in activities and games must follow all safety instructions provided by the management. Failure to follow these instructions will be at the participant’s own risk. Wearing a life jacket while kayaking is mandatory. Any participant who fails to wear a life jacket will do so at their own risk, and the participant and/or group will bear full responsibility for any consequences arising from such non-compliance.
+26. Guests participating in activities and games must follow all safety instructions provided by the management. Failure to follow these instructions will be at the participant's own risk. Wearing a life jacket while kayaking is mandatory. Any participant who fails to wear a life jacket will do so at their own risk, and the participant and/or group will bear full responsibility for any consequences arising from such non-compliance.
 27. For individual or group bookings, the person making the booking assumes responsibility for ensuring appropriate conduct by all members included in the booking.
-28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest’s violation of these Terms & Conditions.`;
+28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest's violation of these Terms & Conditions.`;
+
 
 interface GuestDeclarationProps {
   roomId: string;
@@ -48,25 +49,38 @@ interface GuestDeclarationProps {
 }
 
 export default function GuestDeclaration({ roomId, guestName, onComplete }: GuestDeclarationProps) {
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(2);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [selectedRooms, setSelectedRooms] = useState<string[]>([roomId]);
 
-  // Step 1: Details
+  useEffect(() => {
+    try {
+      const pending = localStorage.getItem(`pending_room_names_${roomId.toLowerCase()}`);
+      if (pending) {
+        setSelectedRooms(JSON.parse(pending));
+      }
+    } catch (e) {
+      // ignore
+    }
+  }, [roomId]);
+
+  // Step 2: Details
   const [mobile, setMobile] = useState('');
   const [ecName, setEcName] = useState('');
   const [ecNumber, setEcNumber] = useState('');
 
-  // Step 2: Aadhaar
+  // Step 3: Aadhaar
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [aadhaarImage, setAadhaarImage] = useState('');
 
-  // Step 3: T&C Scroll
+  // Step 4: T&C Scroll
   const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
   const tcScrollRef = useRef<HTMLDivElement>(null);
 
-  // Step 4: Signature
+  // Step 5: Signature
   const sigCanvas = useRef<SignatureCanvas>(null);
+
 
   const handleScroll = () => {
     if (!tcScrollRef.current) return;
@@ -105,7 +119,7 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
       const signatureData = sigCanvas.current?.getTrimmedCanvas().toDataURL('image/png') || '';
 
       const { session_token } = await submitConsent({
-        room_id: roomId,
+        room_names: selectedRooms,
         guest_name: guestName,
         mobile_number: mobile,
         emergency_contact_name: ecName,
@@ -116,8 +130,9 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
         tc_version: TC_VERSION,
       });
 
-      // Save token to skip this next time
+      // Save token and room names to skip this next time
       localStorage.setItem(`session_${roomId}`, session_token);
+      localStorage.setItem(`roomNames_${roomId}`, JSON.stringify(selectedRooms));
       onComplete();
     } catch (err: any) {
       setError(err.message || 'Failed to submit declaration. Please try again.');
@@ -125,12 +140,14 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
     }
   };
 
+  const totalSteps = 5;
+
   return (
     <div className="min-h-screen bg-background flex flex-col max-w-lg mx-auto relative animate-fade-in">
       <div className="p-6 pb-4 border-b border-surface">
         <h1 className="font-display text-xl text-foreground text-center">Guest Declaration</h1>
         <div className="flex gap-2 justify-center mt-4">
-          {[1, 2, 3, 4].map((i) => (
+          {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className={`h-1.5 w-12 rounded-full ${step >= i ? 'bg-gold' : 'bg-surface'}`} />
           ))}
         </div>
@@ -143,8 +160,9 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
           </div>
         )}
 
-        {/* --- Step 1: Details --- */}
-        {step === 1 && (
+
+        {/* --- Step 2: Details --- */}
+        {step === 2 && (
           <div className="space-y-6 animate-slide-up">
             <div>
               <h2 className="text-lg font-medium text-foreground mb-1">Your Details</h2>
@@ -191,7 +209,7 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
                   return;
                 }
                 setError('');
-                setStep(2);
+                setStep(3);
               }}
               className="w-full py-4 bg-foreground text-background rounded-xl font-medium mt-8 shadow-lg hover:shadow-xl transition-all"
             >
@@ -200,8 +218,8 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
           </div>
         )}
 
-        {/* --- Step 2: Aadhaar --- */}
-        {step === 2 && (
+        {/* --- Step 3: Aadhaar --- */}
+        {step === 3 && (
           <div className="space-y-6 animate-slide-up">
             <div>
               <h2 className="text-lg font-medium text-foreground mb-1">ID Verification</h2>
@@ -245,20 +263,20 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
                   return;
                 }
                 setError('');
-                setStep(3);
+                setStep(4);
               }}
               className="w-full py-4 bg-foreground text-background rounded-xl font-medium mt-8 shadow-lg hover:shadow-xl transition-all"
             >
               Continue to Terms
             </button>
-            <button onClick={() => setStep(1)} className="w-full py-4 text-sm text-foreground-muted hover:text-foreground">
+            <button onClick={() => setStep(2)} className="w-full py-4 text-sm text-foreground-muted hover:text-foreground">
               Back
             </button>
           </div>
         )}
 
-        {/* --- Step 3: Terms --- */}
-        {step === 3 && (
+        {/* --- Step 4: Terms --- */}
+        {step === 4 && (
           <div className="space-y-6 animate-slide-up flex flex-col h-[70vh]">
             <div>
               <h2 className="text-lg font-medium text-foreground mb-1">Terms & Conditions</h2>
@@ -311,7 +329,7 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
 
             <button 
               disabled={!hasScrolledToBottom}
-              onClick={() => setStep(4)}
+              onClick={() => setStep(5)}
               className={`w-full py-4 rounded-xl font-medium transition-all ${
                 hasScrolledToBottom 
                   ? 'bg-foreground text-background shadow-lg' 
@@ -323,8 +341,8 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
           </div>
         )}
 
-        {/* --- Step 4: Signature --- */}
-        {step === 4 && (
+        {/* --- Step 5: Signature --- */}
+        {step === 5 && (
           <div className="space-y-6 animate-slide-up">
             <div>
               <h2 className="text-lg font-medium text-foreground mb-1">Sign Declaration</h2>
@@ -352,6 +370,16 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
               </button>
             </div>
 
+            {/* Summary of selected rooms */}
+            <div className="bg-gold/5 border border-gold/20 rounded-xl p-4">
+              <p className="text-xs text-foreground-muted mb-2 uppercase tracking-wider font-medium">Booking Summary</p>
+              <p className="text-sm text-foreground">
+                <span className="font-medium">{guestName}</span>
+                {' · '}
+                <span className="text-gold">{selectedRooms.join(', ')}</span>
+              </p>
+            </div>
+
             <button 
               disabled={isSubmitting}
               onClick={handleSubmit}
@@ -361,7 +389,7 @@ export default function GuestDeclaration({ roomId, guestName, onComplete }: Gues
             >
               {isSubmitting ? 'Saving...' : 'I Agree & Continue'}
             </button>
-            <button onClick={() => setStep(3)} className="w-full py-4 text-sm text-foreground-muted hover:text-foreground">
+            <button onClick={() => setStep(4)} className="w-full py-4 text-sm text-foreground-muted hover:text-foreground">
               Back to Terms
             </button>
           </div>

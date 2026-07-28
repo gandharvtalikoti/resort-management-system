@@ -107,7 +107,7 @@ export default function TaskCard({ task, onUpdateStatus, isNew }: TaskCardProps)
     if (expanded && task.type === 'ticket' && task.raw && 'type' in task.raw && (task.raw.type === 'bill_request' || task.raw.type === 'ebill_request')) {
       if (!billData) {
         setLoadingBill(true);
-        getBill(task.roomId).then(data => {
+        getBill(task.roomNames?.[0] || '').then(data => {
           setBillData(data);
           setLoadingBill(false);
         }).catch(err => {
@@ -133,10 +133,10 @@ export default function TaskCard({ task, onUpdateStatus, isNew }: TaskCardProps)
       {/* Top Row */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-foreground/5 text-xs font-medium text-foreground-muted">
-            {task.roomId}{task.guestName ? ` • ${task.guestName}` : ' • Guest'}
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-foreground/5 text-xs font-medium text-foreground-muted truncate max-w-[150px]">
+            {task.roomNames?.join(', ')}{task.guestName ? ` • ${task.guestName}` : ' • Guest'}
           </span>
-          <span className="text-sm" title={task.type}>
+          <span className="text-sm flex-shrink-0" title={task.type}>
             {typeIcon}
           </span>
         </div>

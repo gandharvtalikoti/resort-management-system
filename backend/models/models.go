@@ -41,7 +41,7 @@ type OrderItem struct {
 type Order struct {
 	ID        string      `json:"id" gorm:"primaryKey"`
 	ResortID  string      `json:"resort_id" gorm:"index"`
-	RoomID    string      `json:"room_id" gorm:"index"`
+	RoomNames []string    `json:"room_names" gorm:"serializer:json;type:text"`
 	SessionID string      `json:"session_id" gorm:"index"`
 	GuestName string      `json:"guest_name"`
 	Items     []OrderItem `json:"items" gorm:"foreignKey:OrderID"`
@@ -55,7 +55,7 @@ type Order struct {
 type ServiceTicket struct {
 	ID        string    `json:"id" gorm:"primaryKey"`
 	ResortID  string    `json:"resort_id" gorm:"index"`
-	RoomID    string    `json:"room_id" gorm:"index"`
+	RoomNames []string  `json:"room_names" gorm:"serializer:json;type:text"`
 	SessionID string    `json:"session_id" gorm:"index"`
 	GuestName string    `json:"guest_name"`
 	Type      string    `json:"type"` // "towels", "water", "cleaning", "buggy", "emergency"
@@ -71,7 +71,7 @@ type ServiceTicket struct {
 type AmenityBooking struct {
 	ID          string    `json:"id" gorm:"primaryKey"`
 	ResortID    string    `json:"resort_id" gorm:"index"`
-	RoomID      string    `json:"room_id" gorm:"index"`
+	RoomNames   []string  `json:"room_names" gorm:"serializer:json;type:text"`
 	SessionID   string    `json:"session_id" gorm:"index"`
 	GuestName   string    `json:"guest_name"`
 	AmenityType string    `json:"amenity_type"` // "kayaking", "boating", "fishing", "bonfire"
@@ -91,17 +91,17 @@ type WSEvent struct {
 // --- Request/Response DTOs ---
 
 type CreateOrderRequest struct {
-	RoomID    string      `json:"room_id"`
+	RoomNames []string    `json:"room_names"`
 	GuestName string      `json:"guest_name"`
 	Items     []OrderItem `json:"items"`
 }
 
 type CreateTicketRequest struct {
-	RoomID    string `json:"room_id"`
-	GuestName string `json:"guest_name"`
-	Type      string `json:"type"`
-	Priority string `json:"priority,omitempty"`
-	Notes    string `json:"notes,omitempty"`
+	RoomNames []string `json:"room_names"`
+	GuestName string   `json:"guest_name"`
+	Type      string   `json:"type"`
+	Priority  string   `json:"priority,omitempty"`
+	Notes     string   `json:"notes,omitempty"`
 }
 
 type UpdateStatusRequest struct {
@@ -110,11 +110,11 @@ type UpdateStatusRequest struct {
 }
 
 type CreateBookingRequest struct {
-	RoomID      string `json:"room_id"`
-	GuestName   string `json:"guest_name"`
-	AmenityType string `json:"amenity_type"`
-	TimeSlot    string `json:"time_slot"`
-	Duration    int    `json:"duration"`
+	RoomNames   []string `json:"room_names"`
+	GuestName   string   `json:"guest_name"`
+	AmenityType string   `json:"amenity_type"`
+	TimeSlot    string   `json:"time_slot"`
+	Duration    int      `json:"duration"`
 }
 
 // --- Analytics Models ---
@@ -138,7 +138,7 @@ type MenuItemStat struct {
 type GuestConsent struct {
 	ID                     string    `json:"id" gorm:"primaryKey"`
 	ResortID               string    `json:"resort_id" gorm:"index"`
-	RoomID                 string    `json:"room_id" gorm:"index"`
+	RoomNames              []string  `json:"room_names" gorm:"serializer:json;type:text"`
 	GuestName              string    `json:"guest_name"`
 	MobileNumber           string    `json:"mobile_number"`
 	EmergencyContactName   string    `json:"emergency_contact_name"`
@@ -156,7 +156,7 @@ type GuestConsent struct {
 type RoomSession struct {
 	ID           string     `json:"id" gorm:"primaryKey"` // Also the session token
 	ResortID     string     `json:"resort_id" gorm:"index"`
-	RoomID       string     `json:"room_id" gorm:"index"`
+	RoomNames    []string   `json:"room_names" gorm:"serializer:json;type:text"`
 	GuestName    string     `json:"guest_name"`
 	ConsentID    string     `json:"consent_id"`
 	IsActive     bool       `json:"is_active" gorm:"default:true;index"`
@@ -165,21 +165,21 @@ type RoomSession struct {
 }
 
 type CreateConsentRequest struct {
-	RoomID                 string `json:"room_id"`
-	GuestName              string `json:"guest_name"`
-	MobileNumber           string `json:"mobile_number"`
-	EmergencyContactName   string `json:"emergency_contact_name"`
-	EmergencyContactNumber string `json:"emergency_contact_number"`
-	AadhaarNumber          string `json:"aadhaar_number"`
-	AadhaarImage           string `json:"aadhaar_image,omitempty"`
-	SignatureData          string `json:"signature_data"`
-	TCVersion              string `json:"tc_version"`
+	RoomNames              []string `json:"room_names"`
+	GuestName              string   `json:"guest_name"`
+	MobileNumber           string   `json:"mobile_number"`
+	EmergencyContactName   string   `json:"emergency_contact_name"`
+	EmergencyContactNumber string   `json:"emergency_contact_number"`
+	AadhaarNumber          string   `json:"aadhaar_number"`
+	AadhaarImage           string   `json:"aadhaar_image,omitempty"`
+	SignatureData          string   `json:"signature_data"`
+	TCVersion              string   `json:"tc_version"`
 }
 
 type GuestBill struct {
 	ID        string    `json:"id" gorm:"primaryKey"`
 	ResortID  string    `json:"resort_id" gorm:"index"`
-	RoomID    string    `json:"room_id" gorm:"index"`
+	RoomNames []string  `json:"room_names" gorm:"serializer:json;type:text"`
 	SessionID string    `json:"session_id"`
 	GuestName string    `json:"guest_name"`
 	Amount    float64   `json:"amount"`

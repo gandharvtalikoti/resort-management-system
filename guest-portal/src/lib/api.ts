@@ -14,6 +14,23 @@ function getGuestName(roomId: string): string {
   return 'Guest';
 }
 
+function getRoomNames(roomId: string): string[] {
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem(`roomNames_${roomId}`);
+    if (stored) {
+      try { return JSON.parse(stored); } catch { /* fall through */ }
+    }
+  }
+  return [roomId];
+}
+
+function getSessionToken(roomId: string): string {
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem(`session_${roomId}`) || '';
+  }
+  return '';
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...options,
@@ -43,12 +60,12 @@ export async function postOrder(
   roomId: string,
   items: Pick<OrderItem, 'menu_item_id' | 'name' | 'quantity' | 'price' | 'notes'>[],
 ): Promise<Order> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem(`session_${roomId}`) : '';
+  const token = getSessionToken(roomId);
   return request<Order>(resortUrl('orders'), {
     method: 'POST',
     headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
     body: JSON.stringify({
-      room_id: roomId,
+      room_names: getRoomNames(roomId),
       guest_name: getGuestName(roomId),
       items,
     }),
@@ -56,8 +73,13 @@ export async function postOrder(
 }
 
 export async function getOrders(roomId?: string): Promise<Order[]> {
-  const query = roomId ? `?room_id=${encodeURIComponent(roomId)}` : '';
-  return request<Order[]>(resortUrl(`orders${query}`));
+  if (roomId) {
+    const sessionId = getSessionToken(roomId);
+    if (sessionId) {
+      return request<Order[]>(resortUrl(`orders?session_id=${encodeURIComponent(sessionId)}`));
+    }
+  }
+  return request<Order[]>(resortUrl('orders'));
 }
 
 export async function cancelOrder(orderId: string): Promise<Order> {
@@ -75,12 +97,12 @@ export async function postTicket(
   priority: ServiceTicket['priority'] = 'normal',
   notes?: string,
 ): Promise<ServiceTicket> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem(`session_${roomId}`) : '';
+  const token = getSessionToken(roomId);
   return request<ServiceTicket>(resortUrl('tickets'), {
     method: 'POST',
     headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
     body: JSON.stringify({
-      room_id: roomId,
+      room_names: getRoomNames(roomId),
       guest_name: getGuestName(roomId),
       type,
       priority,
@@ -90,8 +112,13 @@ export async function postTicket(
 }
 
 export async function getTickets(roomId?: string): Promise<ServiceTicket[]> {
-  const query = roomId ? `?room_id=${encodeURIComponent(roomId)}` : '';
-  return request<ServiceTicket[]>(resortUrl(`tickets${query}`));
+  if (roomId) {
+    const sessionId = getSessionToken(roomId);
+    if (sessionId) {
+      return request<ServiceTicket[]>(resortUrl(`tickets?session_id=${encodeURIComponent(sessionId)}`));
+    }
+  }
+  return request<ServiceTicket[]>(resortUrl('tickets'));
 }
 
 /* ── Amenities ───────────────────────────────────────────────────────── */
@@ -104,7 +131,7 @@ export interface BookingResponse {
   id: string;
   amenity_type: string;
   time_slot: string;
-  room_id: string;
+  room_names: string[];
   status: string;
 }
 
@@ -114,12 +141,12 @@ export async function createBooking(
   timeSlot: string,
   duration: number = 1
 ): Promise<BookingResponse> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem(`session_${roomId}`) : '';
+  const token = getSessionToken(roomId);
   return request<BookingResponse>(resortUrl('bookings'), {
     method: 'POST',
     headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
     body: JSON.stringify({
-      room_id: roomId,
+      room_names: getRoomNames(roomId),
       guest_name: getGuestName(roomId),
       amenity_type: amenityType,
       time_slot: timeSlot,
@@ -129,8 +156,13 @@ export async function createBooking(
 }
 
 export async function getBookings(roomId?: string): Promise<BookingResponse[]> {
-  const query = roomId ? `?room_id=${encodeURIComponent(roomId)}` : '';
-  return request<BookingResponse[]>(resortUrl(`bookings${query}`));
+  if (roomId) {
+    const sessionId = getSessionToken(roomId);
+    if (sessionId) {
+      return request<BookingResponse[]>(resortUrl(`bookings?session_id=${encodeURIComponent(sessionId)}`));
+    }
+  }
+  return request<BookingResponse[]>(resortUrl('bookings'));
 }
 
 /* ── Billing ─────────────────────────────────────────────────────────── */
@@ -154,7 +186,7 @@ export async function getBill(roomId: string): Promise<BillResponse> {
 
 export interface RoomSession {
   id: string;
-  room_id: string;
+  room_names: string[];
   guest_name: string;
   is_active: boolean;
 }
@@ -164,7 +196,7 @@ export async function checkSession(roomId: string): Promise<{ active: boolean; s
 }
 
 export interface ConsentPayload {
-  room_id: string;
+  room_names: string[];
   guest_name: string;
   mobile_number: string;
   emergency_contact_name: string;

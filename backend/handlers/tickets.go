@@ -32,9 +32,9 @@ func (h *TicketHandler) CreateTicket(c *fiber.Ctx) error {
 		})
 	}
 
-	if req.RoomID == "" || req.Type == "" {
+	if len(req.RoomNames) == 0 || req.Type == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "room_id and type are required",
+			"error": "room_names and type are required",
 		})
 	}
 
@@ -46,7 +46,7 @@ func (h *TicketHandler) CreateTicket(c *fiber.Ctx) error {
 	}
 	token := authHeader[7:]
 
-	if !h.Store.ValidateSessionToken(resortID, req.RoomID, token) {
+	if !h.Store.ValidateSessionToken(resortID, req.RoomNames[0], token) {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"error": "Invalid or expired session token",
 		})
@@ -64,7 +64,7 @@ func (h *TicketHandler) CreateTicket(c *fiber.Ctx) error {
 	ticket := models.ServiceTicket{
 		ID:        uuid.New().String(),
 		ResortID:  resortID,
-		RoomID:    req.RoomID,
+		RoomNames: req.RoomNames,
 		SessionID: token,
 		GuestName: req.GuestName,
 		Type:      req.Type,
@@ -97,11 +97,11 @@ func (h *TicketHandler) CreateTicket(c *fiber.Ctx) error {
 // GetTickets handles GET /api/v1/resorts/:id/tickets
 func (h *TicketHandler) GetTickets(c *fiber.Ctx) error {
 	resortID := c.Params("id")
-	roomID := c.Query("room_id")
+	sessionID := c.Query("session_id")
 
 	var tickets []models.ServiceTicket
-	if roomID != "" {
-		tickets = h.Store.GetTicketsByRoom(resortID, roomID)
+	if sessionID != "" {
+		tickets = h.Store.GetTicketsBySession(resortID, sessionID)
 	} else {
 		tickets = h.Store.GetTickets(resortID)
 	}

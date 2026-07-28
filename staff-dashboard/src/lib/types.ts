@@ -1,7 +1,7 @@
 export interface Order {
   id: string;
   resort_id: string;
-  room_id: string;
+  room_names: string[];
   guest_name?: string;
   items: OrderItem[];
   status: 'new' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
@@ -20,7 +20,7 @@ export interface OrderItem {
 export interface ServiceTicket {
   id: string;
   resort_id: string;
-  room_id: string;
+  room_names: string[];
   guest_name?: string;
   type: 'towels' | 'water' | 'cleaning' | 'buggy' | 'emergency' | 'bill_request' | 'ebill_request';
   status: 'new' | 'assigned' | 'in_progress' | 'completed' | 'cancelled';
@@ -43,7 +43,7 @@ export type TaskStatus = 'new' | 'assigned' | 'in_progress' | 'completed' | 'can
 export interface TaskItem {
   id: string;
   type: 'order' | 'ticket';
-  roomId: string;
+  roomNames: string[];
   guestName?: string;
   status: TaskStatus;
   priority: string;

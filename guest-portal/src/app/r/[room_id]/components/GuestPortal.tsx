@@ -61,6 +61,7 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
   const [currentTime, setCurrentTime] = useState('');
   const [guestName, setGuestName] = useState<string>('');
   const [occupantName, setOccupantName] = useState<string>('');
+  const [roomNames, setRoomNames] = useState<string[]>([roomId]);
   const { isConnected, lastMessage } = useWebSocket();
 
   // Initialization & Session Check
@@ -75,10 +76,12 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
           if (localToken === session.id) {
             // Authorized guest
             setGuestName(localName || session.guest_name);
+            setRoomNames(session.room_names && session.room_names.length > 0 ? session.room_names : [roomId]);
             setAppState('portal');
           } else {
             // Someone else is checked in
             setOccupantName(session.guest_name);
+            setRoomNames(session.room_names && session.room_names.length > 0 ? session.room_names : [roomId]);
             setAppState('occupied');
           }
         } else {
@@ -88,6 +91,10 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
           
           if (localName) {
              setGuestName(localName);
+             const pendingRooms = localStorage.getItem(`pending_room_names_${roomId.toLowerCase()}`);
+             if (pendingRooms) {
+               try { setRoomNames(JSON.parse(pendingRooms)); } catch(e) {}
+             }
              setAppState('declaration');
           } else {
              setAppState('enter_name');
@@ -130,8 +137,16 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
         <div className="glass-panel p-8 max-w-sm w-full rounded-3xl text-center border border-surface shadow-xl">
           <span className="text-4xl block mb-4">🔒</span>
           <h1 className="font-display text-xl text-foreground mb-2">Room Occupied</h1>
+          <p className="text-sm text-foreground-muted mb-2">
+            This room is already booked by <span className="font-semibold text-gold">Someone</span> Please enter the guest name on whom the room is booked to join the session.
+          </p>
+          {roomNames.length > 1 && (
+            <p className="text-xs text-foreground-muted/70 mb-4">
+              Rooms booked: {roomNames.join(', ')}
+            </p>
+          )}
           <p className="text-sm text-foreground-muted mb-6">
-            Room {roomId} is currently checked in. To join this session on a second device, please enter the name of the registered guest.
+            If you want to join this session, enter the guest name below.
           </p>
           <form onSubmit={async (e) => {
             e.preventDefault();
@@ -142,6 +157,7 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
                 const res = await joinSession(roomId, name.trim());
                 localStorage.setItem(`session_${roomId}`, res.session_token);
                 localStorage.setItem(`guestName_${roomId}`, name.trim());
+                localStorage.setItem(`roomNames_${roomId}`, JSON.stringify(roomNames));
                 setGuestName(name.trim());
                 setAppState('portal');
               } catch (err: any) {
@@ -169,7 +185,7 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
       <div className="min-h-screen flex items-center justify-center p-6 bg-background">
         <div className="glass-panel p-8 max-w-sm w-full rounded-3xl animate-slide-up text-center border border-surface shadow-xl">
           <img src="/logo.png" alt="Buddha Village Logo" className="h-20 w-auto mx-auto mb-4 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-          <h1 className="font-display text-2xl text-foreground mb-2">Welcome to {roomId}</h1>
+          <h1 className="font-display text-2xl text-foreground mb-2">Welcome to {roomNames.join(', ')}</h1>
           <p className="text-sm text-foreground-muted mb-8">Please enter your name to begin check-in.</p>
           <form onSubmit={(e) => {
             e.preventDefault();
@@ -217,7 +233,7 @@ export default function GuestPortal({ roomId }: { roomId: string }) {
               <img src="/logo.png" alt="Buddha Village" className="h-12 w-auto object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
               <div className="flex flex-col justify-center">
                 <p className="text-sm font-medium text-foreground">
-                  Room {roomId} • {guestName}
+                  Room {roomNames.join(', ')} • {guestName}
                 </p>
               </div>
             </div>

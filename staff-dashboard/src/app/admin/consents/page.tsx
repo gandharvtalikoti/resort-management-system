@@ -89,7 +89,7 @@ export default function ConsentsPage() {
     let y = margin + 35;
     
     doc.text(`Full Name: ${consent.guest_name}`, margin, y);
-    doc.text(`Room: ${consent.room_id}`, margin + 90, y);
+    doc.text(`Room: ${consent.room_names?.join(', ') || ''}`, margin + 90, y);
     y += 8;
     
     doc.text(`Mobile Number: ${consent.mobile_number}`, margin, y);
@@ -150,7 +150,7 @@ export default function ConsentsPage() {
     doc.text(`Digital Audit Trail: IP ${consent.ip_address} | Version: ${consent.tc_version}`, margin, y + 16);
 
     // Save PDF
-    doc.save(`Declaration_${consent.room_id}_${consent.guest_name.replace(/\s+/g, '_')}.pdf`);
+    doc.save(`Declaration_${consent.room_names?.[0] || 'Room'}_${consent.guest_name.replace(/\s+/g, '_')}.pdf`);
   };
 
   return (
@@ -198,7 +198,7 @@ export default function ConsentsPage() {
                     <tr key={consent.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="px-6 py-4">
                         <div className="font-medium text-white mb-1">{consent.guest_name}</div>
-                        <div className="text-xs text-gold">Room {consent.room_id}</div>
+                        <div className="text-xs text-gold">Room {consent.room_names?.join(', ')}</div>
                       </td>
                       <td className="px-6 py-4">
                         <div>{consent.mobile_number}</div>
@@ -241,7 +241,7 @@ export default function ConsentsPage() {
                 <h2 className="text-xl font-display text-white mb-1">
                   Consent Record: {selectedConsent.guest_name}
                 </h2>
-                <p className="text-sm text-gold">Room {selectedConsent.room_id}</p>
+                <p className="text-sm text-gold">Room {selectedConsent.room_names?.join(', ')}</p>
               </div>
               <button 
                 onClick={() => setSelectedConsent(null)}

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"buddha-village/backend/models"
@@ -34,9 +35,9 @@ func (h *ConsentHandler) CreateConsent(c *fiber.Ctx) error {
 		})
 	}
 
-	if req.RoomID == "" || req.GuestName == "" || req.SignatureData == "" {
+	if len(req.RoomNames) == 0 || req.GuestName == "" || req.SignatureData == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "room_id, guest_name, and signature_data are required",
+			"error": "room_names, guest_name, and signature_data are required",
 		})
 	}
 
@@ -59,7 +60,7 @@ func (h *ConsentHandler) CreateConsent(c *fiber.Ctx) error {
 	consent := models.GuestConsent{
 		ID:                     consentID,
 		ResortID:               resortID,
-		RoomID:                 req.RoomID,
+		RoomNames:              req.RoomNames,
 		GuestName:              req.GuestName,
 		MobileNumber:           req.MobileNumber,
 		EmergencyContactName:   req.EmergencyContactName,
@@ -80,15 +81,17 @@ func (h *ConsentHandler) CreateConsent(c *fiber.Ctx) error {
 		})
 	}
 
-	// Deactivate any existing active session for this room first
-	_ = h.Store.CheckoutSession(resortID, req.RoomID)
+	// Deactivate any existing active session for these rooms first
+	for _, roomName := range req.RoomNames {
+		_ = h.Store.CheckoutSession(resortID, roomName)
+	}
 
 	// Create a new session for this room
 	sessionID := uuid.New().String()
 	session := models.RoomSession{
 		ID:          sessionID,
 		ResortID:    resortID,
-		RoomID:      req.RoomID,
+		RoomNames:   req.RoomNames,
 		GuestName:   req.GuestName,
 		ConsentID:   consentID,
 		IsActive:    true,
@@ -175,9 +178,13 @@ func (h *ConsentHandler) GetActiveSessions(c *fiber.Ctx) error {
 
 // Checkout handles POST /api/v1/resorts/:id/sessions/:room_id/checkout
 // Protected — staff only
+// Checks out the ENTIRE session (all rooms) when any one room is checked out.
 func (h *ConsentHandler) Checkout(c *fiber.Ctx) error {
 	resortID := c.Params("id")
 	roomID := c.Params("room_id")
+
+	// First, look up the session to get all room names before deactivating
+	session, _ := h.Store.GetActiveSession(resortID, roomID)
 
 	if err := h.Store.CheckoutSession(resortID, roomID); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -185,18 +192,36 @@ func (h *ConsentHandler) Checkout(c *fiber.Ctx) error {
 		})
 	}
 
+	// Build payload with all room names from the session
+	var payloadBytes []byte
+	if session != nil {
+		payloadBytes, _ = json.Marshal(fiber.Map{
+			"room_id":    roomID,
+			"room_names": session.RoomNames,
+			"guest_name": session.GuestName,
+			"session_id": session.ID,
+		})
+	} else {
+		payloadBytes = []byte(`{"room_id":"` + roomID + `"}`)
+	}
+
 	// Broadcast via WebSocket
 	event := models.WSEvent{
 		Type:      "checkout_session",
-		Payload:   []byte(`{"room_id":"` + roomID + `"}`),
+		Payload:   payloadBytes,
 		ResortID:  resortID,
 		Timestamp: time.Now(),
 	}
 	eventJSON, _ := json.Marshal(event)
 	h.Hub.Broadcast(resortID, eventJSON)
 
+	allRooms := roomID
+	if session != nil && len(session.RoomNames) > 0 {
+		allRooms = fmt.Sprintf("%v", session.RoomNames)
+	}
+
 	return c.JSON(fiber.Map{
-		"message": "Guest checked out from room " + roomID,
+		"message": "Guest checked out from rooms: " + allRooms,
 	})
 }
 
