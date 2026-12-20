@@ -3,7 +3,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { WebSocketEvent } from './types';
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8080/ws/buddha-village';
+function getWsUrl(): string {
+  if (process.env.NEXT_PUBLIC_WS_URL) {
+    return process.env.NEXT_PUBLIC_WS_URL;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return 'wss://d1vlw1sa61ytv6.cloudfront.net/ws/buddha-village';
+  }
+  return 'ws://localhost:8080/ws/buddha-village';
+}
 const MAX_RECONNECT_DELAY = 30000;
 const INITIAL_RECONNECT_DELAY = 1000;
 
@@ -20,7 +32,7 @@ export function useWebSocket() {
     if (!mountedRef.current) return;
 
     try {
-      const ws = new WebSocket(WS_URL);
+      const ws = new WebSocket(getWsUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {

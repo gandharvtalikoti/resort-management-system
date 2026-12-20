@@ -1,6 +1,21 @@
 import { Order, ServiceTicket, TaskStatus } from './types';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+const PROD_FALLBACK_API_URL = 'https://d1vlw1sa61ytv6.cloudfront.net/api/v1';
+
+function getBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return PROD_FALLBACK_API_URL;
+  }
+  return 'http://localhost:8080/api/v1';
+}
+
 const RESORT_ID = 'buddha-village';
 
 function getAuthHeader(): Record<string, string> {
@@ -14,7 +29,8 @@ function getAuthHeader(): Record<string, string> {
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit, isGlobal: boolean = false): Promise<T> {
-  const url = isGlobal ? `${BASE_URL}${path}` : `${BASE_URL}/resorts/${RESORT_ID}${path}`;
+  const baseUrl = getBaseUrl();
+  const url = isGlobal ? `${baseUrl}${path}` : `${baseUrl}/resorts/${RESORT_ID}${path}`;
   const res = await fetch(url, {
     headers: {
       'Content-Type': 'application/json',
@@ -85,7 +101,7 @@ export async function updateMenuItem(id: string, item: any): Promise<any> {
 }
 
 export async function deleteMenuItem(id: string): Promise<any> {
-  const url = `${BASE_URL}/admin/menu/${id}`;
+  const url = `${getBaseUrl()}/admin/menu/${id}`;
   const res = await fetch(url, {
     method: 'DELETE',
     headers: getAuthHeader()
@@ -167,4 +183,133 @@ export async function getBills(): Promise<any[]> {
 
 export async function getLiveBill(roomId: string): Promise<any> {
   return apiFetch<any>(`/sessions/${roomId}/bill`);
+}
+
+// --- Guest Booking Submissions (Form 1 & Form 2) ---
+
+export interface GuestBookingSubmission {
+  id: string;
+  resort_id: string;
+  booking_ref: string;
+  booking_type: 'stay_celebration' | 'stay_only';
+  guest_name: string;
+  gov_id_type: string;
+  gov_id_number: string;
+  gov_id_image?: string;
+  contact_number: string;
+  email: string;
+  check_in_date: string;
+  check_out_date: string;
+  adults_count: number;
+  children_count: number;
+  room_category: string;
+  room_names: string[];
+  food_preference: string;
+  special_requests: string;
+  payment_mode: string;
+  emergency_contact_number: string;
+
+  // Form 1 celebration & payment fields
+  cake_flavour?: string;
+  name_on_cake?: string;
+  celebration_venue?: string;
+  celebration_details?: string;
+  celebration_date?: string;
+  celebration_time_slot?: string;
+  candlelight_dinner?: string;
+  advance_amount?: number;
+  balance_amount?: number;
+  mobile_photo_video?: string;
+
+  // Guest Terms & Signature
+  terms_accepted: boolean;
+  tc_version: string;
+  form_version: string;
+  guest_signature_data: string;
+  agreed_at: string;
+  ip_address: string;
+  user_agent: string;
+
+  // Audit timestamps
+  submitted_at: string;
+  editable_until: string;
+  last_modified_at: string;
+  edit_count: number;
+
+  // Staff Declaration & Signature
+  staff_signed: boolean;
+  staff_name?: string;
+  staff_username?: string;
+  staff_declaration_text?: string;
+  staff_signature_data?: string;
+  staff_signed_at?: string;
+
+  // Google Sheets Sync
+  sheets_sync_status: string;
+  sheets_row_number?: number;
+  sheets_tab_name?: string;
+  sheets_last_error?: string;
+  sheets_synced_at?: string;
+}
+
+export interface SheetsSyncStatusSummary {
+  configured: boolean;
+  mode: string;
+  synced_count: number;
+  pending_count: number;
+  failed_count: number;
+}
+
+export async function getGuestBookings(bookingType?: string): Promise<GuestBookingSubmission[]> {
+  const query = bookingType ? `?booking_type=${encodeURIComponent(bookingType)}` : '';
+  return apiFetch<GuestBookingSubmission[]>(`/guest-bookings${query}`);
+}
+
+export async function getGuestBookingDetail(bookingId: string): Promise<GuestBookingSubmission> {
+  return apiFetch<GuestBookingSubmission>(`/guest-bookings/${encodeURIComponent(bookingId)}`);
+}
+
+export async function signGuestBookingAsStaff(
+  bookingId: string,
+  payload: {
+    staff_name: string;
+    staff_declaration_text: string;
+    staff_signature_data: string;
+  },
+): Promise<GuestBookingSubmission> {
+  return apiFetch<GuestBookingSubmission>(
+    `/guest-bookings/${encodeURIComponent(bookingId)}/staff-sign`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function retryGuestBookingSheetsSync(bookingId: string): Promise<{
+  synced: boolean;
+  sheets_configured: boolean;
+  sheets_sync_status: string;
+  error?: string;
+  booking: GuestBookingSubmission;
+}> {
+  return apiFetch(`/guest-bookings/${encodeURIComponent(bookingId)}/retry-sync`, {
+    method: 'POST',
+  });
+}
+
+export async function retryAllGuestBookingsSheetsSync(): Promise<{
+  attempted: number;
+  synced: number;
+  sheets_configured: boolean;
+  mode: string;
+  last_error?: string;
+}> {
+  return apiFetch('/guest-bookings/retry-sync-all', {
+    method: 'POST',
+  });
+}
+
+export async function getSheetsSyncStatusSummary(): Promise<SheetsSyncStatusSummary> {
+  return apiFetch<SheetsSyncStatusSummary>('/guest-bookings-sync-status');
 }

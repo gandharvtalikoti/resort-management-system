@@ -17,7 +17,10 @@ const playfair = Playfair_Display({
 export const metadata: Metadata = {
   title: 'Staff Dashboard — Buddha Village',
   description:
-    'Operations hub for Buddha Village resort staff. Manage orders, service tickets, and real-time guest requests.',
+    'Staff booking verification, counter-signature, and PDF management dashboard for Buddha Village Resort.',
+  icons: {
+    icon: '/tab-logo.png',
+  },
 };
 
 import { Toaster } from 'react-hot-toast';

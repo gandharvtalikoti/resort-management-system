@@ -27,6 +27,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       const res = await login(username, password);
       localStorage.setItem('token', res.token);
       localStorage.setItem('role', res.user.role);
+      localStorage.setItem('username', res.user.username);
       setAuthenticated(true);
     } catch (err) {
       setError(true);

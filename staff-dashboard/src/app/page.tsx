@@ -1,12 +1,12 @@
 'use client';
 
 import AuthGate from './components/AuthGate';
-import StaffDashboard from './components/StaffDashboard';
+import StaffBookingManager from './components/StaffBookingManager';
 
 export default function Home() {
   return (
     <AuthGate>
-      <StaffDashboard />
+      <StaffBookingManager />
     </AuthGate>
   );
 }
