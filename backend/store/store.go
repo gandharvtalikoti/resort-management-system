@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"buddha-village/backend/database"
 	"buddha-village/backend/models"
@@ -315,4 +316,120 @@ func (s *Store) GetLiveBill(resortID, roomName string) (*models.GuestBill, error
 	}
 
 	return &bill, nil
+}
+
+// --- Guest Booking Submission Operations (Form 1 & Form 2) ---
+
+func (s *Store) CreateGuestBooking(booking *models.GuestBookingSubmission) error {
+	return database.DB.Create(booking).Error
+}
+
+func (s *Store) BookingRefExists(bookingRef string) bool {
+	var count int64
+	database.DB.Model(&models.GuestBookingSubmission{}).Where("booking_ref = ?", bookingRef).Count(&count)
+	return count > 0
+}
+
+func (s *Store) GetGuestBookings(resortID, bookingType string) ([]models.GuestBookingSubmission, error) {
+	var bookings []models.GuestBookingSubmission
+	// Omit potentially multi-MB gov_id_image in list query for speed; full detail endpoint returns it
+	q := database.DB.Omit("gov_id_image").Where("resort_id = ?", resortID)
+	if bookingType != "" {
+		q = q.Where("booking_type = ?", bookingType)
+	}
+	err := q.Order("submitted_at DESC").Find(&bookings).Error
+	return bookings, err
+}
+
+func (s *Store) GetGuestBookingByID(resortID, bookingID string) (*models.GuestBookingSubmission, error) {
+	var booking models.GuestBookingSubmission
+	if err := database.DB.Where("resort_id = ? AND id = ?", resortID, bookingID).First(&booking).Error; err != nil {
+		return nil, err
+	}
+	return &booking, nil
+}
+
+func (s *Store) GetGuestBookingByTokenHash(resortID, tokenHash string) (*models.GuestBookingSubmission, error) {
+	var booking models.GuestBookingSubmission
+	if err := database.DB.Where("resort_id = ? AND edit_token_hash = ?", resortID, tokenHash).First(&booking).Error; err != nil {
+		return nil, err
+	}
+	return &booking, nil
+}
+
+func (s *Store) SaveGuestBooking(booking *models.GuestBookingSubmission) error {
+	return database.DB.Save(booking).Error
+}
+
+// UpdateGuestBookingStaffSignature updates ONLY the staff declaration & signature fields,
+// strictly preserving all original guest-submitted fields untouched.
+func (s *Store) UpdateGuestBookingStaffSignature(
+	resortID, bookingID, staffName, staffUsername, declarationText, signatureData string,
+	signedAt time.Time,
+) (*models.GuestBookingSubmission, error) {
+	res := database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("resort_id = ? AND id = ?", resortID, bookingID).
+		Updates(map[string]interface{}{
+			"staff_signed":           true,
+			"staff_name":             staffName,
+			"staff_username":         staffUsername,
+			"staff_declaration_text": declarationText,
+			"staff_signature_data":   signatureData,
+			"staff_signed_at":        signedAt,
+		})
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, fmt.Errorf("booking not found")
+	}
+	return s.GetGuestBookingByID(resortID, bookingID)
+}
+
+func (s *Store) UpdateGuestBookingSheetsStatus(
+	bookingID, status, tabName string,
+	rowNumber int,
+	lastError string,
+	syncedAt *time.Time,
+) error {
+	updates := map[string]interface{}{
+		"sheets_sync_status": status,
+		"sheets_last_error":  lastError,
+	}
+	if tabName != "" {
+		updates["sheets_tab_name"] = tabName
+	}
+	if rowNumber > 0 {
+		updates["sheets_row_number"] = rowNumber
+	}
+	if syncedAt != nil {
+		updates["sheets_synced_at"] = syncedAt
+	}
+	return database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("id = ?", bookingID).
+		Updates(updates).Error
+}
+
+func (s *Store) GetUnsyncedGuestBookings(resortID string, limit int) []models.GuestBookingSubmission {
+	var bookings []models.GuestBookingSubmission
+	q := database.DB.Omit("gov_id_image").
+		Where("sheets_sync_status IN ('pending', 'failed', 'not_configured')")
+	if resortID != "" {
+		q = q.Where("resort_id = ?", resortID)
+	}
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	q.Order("submitted_at ASC").Find(&bookings)
+	return bookings
+}
+
+func (s *Store) GetSheetsSyncStats(resortID string) (synced, pending, failed int64) {
+	database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("resort_id = ? AND sheets_sync_status = 'synced'", resortID).Count(&synced)
+	database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("resort_id = ? AND sheets_sync_status IN ('pending', 'not_configured')", resortID).Count(&pending)
+	database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("resort_id = ? AND sheets_sync_status = 'failed'", resortID).Count(&failed)
+	return
 }

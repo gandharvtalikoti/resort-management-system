@@ -22,6 +22,9 @@ services:
     environment:
       - DATABASE_URL=host=db user=postgres password=postgres_password dbname=resort_db port=5432 sslmode=disable
       - JWT_SECRET=super_secret_production_key_change_me
+      - GOOGLE_SHEETS_SPREADSHEET_ID=${GOOGLE_SHEETS_SPREADSHEET_ID:-}
+      - GOOGLE_SERVICE_ACCOUNT_BASE64=${GOOGLE_SERVICE_ACCOUNT_BASE64:-}
+      - GOOGLE_SHEETS_WEBHOOK_URL=${GOOGLE_SHEETS_WEBHOOK_URL:-}
     depends_on:
       - db
     restart: unless-stopped

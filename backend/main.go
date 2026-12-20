@@ -3,10 +3,12 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
 	"buddha-village/backend/database"
 	"buddha-village/backend/handlers"
 	"buddha-village/backend/middleware"
+	"buddha-village/backend/services"
 	"buddha-village/backend/store"
 	"buddha-village/backend/ws"
 
@@ -23,6 +25,8 @@ func main() {
 	// Initialize core dependencies
 	dataStore := store.NewStore()
 	hub := ws.NewHub()
+	sheetsService := services.NewSheetsService(dataStore)
+	sheetsService.StartRetryWorker(3 * time.Minute)
 
 	// Initialize Fiber app
 	app := fiber.New(fiber.Config{
@@ -51,6 +55,7 @@ func main() {
 	bookingHandler := handlers.NewBookingHandler(dataStore, hub)
 	analyticsHandler := handlers.NewAnalyticsHandler(dataStore)
 	consentHandler := handlers.NewConsentHandler(dataStore, hub)
+	guestBookingHandler := handlers.NewGuestBookingHandler(dataStore, hub, sheetsService)
 	wsHandler := handlers.NewWebSocketHandler(hub)
 
 	// --- API Routes ---
@@ -83,6 +88,11 @@ func main() {
 	resort.Post("/consents", consentHandler.CreateConsent)
 	resort.Get("/sessions/:room_id", consentHandler.GetActiveSession)
 	resort.Post("/sessions/:room_id/join", consentHandler.JoinSession)
+
+	// Guest Booking Forms (Form 1 & Form 2) + Secure 24-Hour Editing (Public via unguessable token)
+	resort.Post("/guest-bookings", guestBookingHandler.CreateGuestBooking)
+	resort.Get("/guest-bookings/edit/:token", guestBookingHandler.GetGuestBookingForEdit)
+	resort.Put("/guest-bookings/edit/:token", guestBookingHandler.UpdateGuestBookingByToken)
 	
 	// Data fetches - in a real app, GETs might be public for guests filtering by their room_id,
 	// but for staff dashboard, they need to fetch all. For now we keep them public.
@@ -101,6 +111,14 @@ func main() {
 	protectedResort.Post("/sessions/:room_id/checkout", consentHandler.Checkout)
 	protectedResort.Get("/bills", consentHandler.GetBills)
 	protectedResort.Get("/sessions/:room_id/bill", consentHandler.GetLiveBill)
+
+	// Staff Guest Booking Management & Declaration Signing (Staff Protected)
+	protectedResort.Get("/guest-bookings", guestBookingHandler.GetGuestBookings)
+	protectedResort.Get("/guest-bookings-sync-status", guestBookingHandler.GetSheetsSyncStatus)
+	protectedResort.Post("/guest-bookings/retry-sync-all", guestBookingHandler.RetryAllSheetsSync)
+	protectedResort.Get("/guest-bookings/:booking_id", guestBookingHandler.GetGuestBookingDetail)
+	protectedResort.Post("/guest-bookings/:booking_id/staff-sign", guestBookingHandler.StaffSignGuestBooking)
+	protectedResort.Post("/guest-bookings/:booking_id/retry-sync", guestBookingHandler.RetrySheetsSync)
 
 	// --- WebSocket Route ---
 

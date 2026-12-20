@@ -37,6 +37,7 @@ func ConnectDB() {
 		&models.GuestConsent{},
 		&models.RoomSession{},
 		&models.GuestBill{},
+		&models.GuestBookingSubmission{},
 	)
 	if err != nil {
 		log.Fatalf("Failed to auto migrate database schemas: %v", err)

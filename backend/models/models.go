@@ -186,3 +186,117 @@ type GuestBill struct {
 	ItemsJSON string    `json:"items_json" gorm:"type:text"` // JSON array of items
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// --- Guest Booking Submission Models (Form 1 & Form 2) ---
+
+type GuestBookingSubmission struct {
+	ID            string `json:"id" gorm:"primaryKey"`
+	ResortID      string `json:"resort_id" gorm:"index"`
+	BookingRef    string `json:"booking_ref" gorm:"uniqueIndex;not null"`
+	BookingType   string `json:"booking_type" gorm:"index;not null"` // "stay_celebration" | "stay_only"
+	EditTokenHash string `json:"-" gorm:"uniqueIndex;not null"`
+
+	// Shared Fields (Form 1 & Form 2)
+	GuestName              string   `json:"guest_name"`
+	GovIDType              string   `json:"gov_id_type"`
+	GovIDNumber            string   `json:"gov_id_number"`
+	GovIDImage             string   `json:"gov_id_image,omitempty" gorm:"type:text"`
+	ContactNumber          string   `json:"contact_number"`
+	Email                  string   `json:"email"`
+	CheckInDate            string   `json:"check_in_date"`
+	CheckOutDate           string   `json:"check_out_date"`
+	AdultsCount            int      `json:"adults_count"`
+	ChildrenCount          int      `json:"children_count"`
+	RoomCategory           string   `json:"room_category"`
+	RoomNames              []string `json:"room_names" gorm:"serializer:json;type:text"`
+	FoodPreference         string   `json:"food_preference"` // "Veg" | "Non-Veg"
+	SpecialRequests        string   `json:"special_requests" gorm:"type:text"`
+	PaymentMode            string   `json:"payment_mode"` // "Cash" | "UPI"
+	EmergencyContactNumber string   `json:"emergency_contact_number"`
+
+	// Form 1 Exclusive Fields (Stay & Celebration)
+	CakeFlavour         string  `json:"cake_flavour,omitempty"`
+	NameOnCake          string  `json:"name_on_cake,omitempty"`
+	CelebrationVenue    string  `json:"celebration_venue,omitempty"`
+	CelebrationDetails  string  `json:"celebration_details,omitempty" gorm:"type:text"`
+	CelebrationDate     string  `json:"celebration_date,omitempty"`
+	CelebrationTimeSlot string  `json:"celebration_time_slot,omitempty"`
+	CandlelightDinner   string  `json:"candlelight_dinner,omitempty"` // "Yes" | "No"
+	AdvanceAmount       float64 `json:"advance_amount"`
+	BalanceAmount       float64 `json:"balance_amount"`
+	MobilePhotoVideo    string  `json:"mobile_photo_video,omitempty" gorm:"type:text"`
+
+	// Guest Terms & Signature
+	TermsAccepted      bool      `json:"terms_accepted"`
+	TCVersion          string    `json:"tc_version"`
+	FormVersion        string    `json:"form_version"`
+	GuestSignatureData string    `json:"guest_signature_data" gorm:"type:text"`
+	AgreedAt           time.Time `json:"agreed_at"`
+	IPAddress          string    `json:"ip_address"`
+	UserAgent          string    `json:"user_agent"`
+
+	// Submission & 24-Hour Edit Audit Timestamps
+	SubmittedAt    time.Time `json:"submitted_at"`
+	EditableUntil  time.Time `json:"editable_until"`
+	LastModifiedAt time.Time `json:"last_modified_at"`
+	EditCount      int       `json:"edit_count"`
+
+	// Staff Declaration & Counter-Signature (stored separately from guest fields)
+	StaffSigned          bool       `json:"staff_signed" gorm:"default:false"`
+	StaffName            string     `json:"staff_name,omitempty"`
+	StaffUsername        string     `json:"staff_username,omitempty"`
+	StaffDeclarationText string     `json:"staff_declaration_text,omitempty" gorm:"type:text"`
+	StaffSignatureData   string     `json:"staff_signature_data,omitempty" gorm:"type:text"`
+	StaffSignedAt        *time.Time `json:"staff_signed_at,omitempty"`
+
+	// Google Sheets Synchronisation Status
+	SheetsSyncStatus string     `json:"sheets_sync_status" gorm:"default:'pending'"` // "synced" | "failed" | "pending" | "not_configured"
+	SheetsRowNumber  int        `json:"sheets_row_number,omitempty"`
+	SheetsTabName    string     `json:"sheets_tab_name,omitempty"`
+	SheetsLastError  string     `json:"sheets_last_error,omitempty" gorm:"type:text"`
+	SheetsSyncedAt   *time.Time `json:"sheets_synced_at,omitempty"`
+}
+
+type GuestBookingPayload struct {
+	BookingType            string   `json:"booking_type"`
+	GuestName              string   `json:"guest_name"`
+	GovIDType              string   `json:"gov_id_type"`
+	GovIDNumber            string   `json:"gov_id_number"`
+	GovIDImage             string   `json:"gov_id_image,omitempty"`
+	ContactNumber          string   `json:"contact_number"`
+	Email                  string   `json:"email"`
+	CheckInDate            string   `json:"check_in_date"`
+	CheckOutDate           string   `json:"check_out_date"`
+	AdultsCount            int      `json:"adults_count"`
+	ChildrenCount          int      `json:"children_count"`
+	RoomCategory           string   `json:"room_category"`
+	RoomNames              []string `json:"room_names"`
+	FoodPreference         string   `json:"food_preference"`
+	SpecialRequests        string   `json:"special_requests"`
+	PaymentMode            string   `json:"payment_mode"`
+	EmergencyContactNumber string   `json:"emergency_contact_number"`
+
+	// Form 1 fields
+	CakeFlavour         string  `json:"cake_flavour,omitempty"`
+	NameOnCake          string  `json:"name_on_cake,omitempty"`
+	CelebrationVenue    string  `json:"celebration_venue,omitempty"`
+	CelebrationDetails  string  `json:"celebration_details,omitempty"`
+	CelebrationDate     string  `json:"celebration_date,omitempty"`
+	CelebrationTimeSlot string  `json:"celebration_time_slot,omitempty"`
+	CandlelightDinner   string  `json:"candlelight_dinner,omitempty"`
+	AdvanceAmount       float64 `json:"advance_amount"`
+	BalanceAmount       float64 `json:"balance_amount"`
+	MobilePhotoVideo    string  `json:"mobile_photo_video,omitempty"`
+
+	// Terms & Signature
+	TermsAccepted      bool   `json:"terms_accepted"`
+	TCVersion          string `json:"tc_version"`
+	FormVersion        string `json:"form_version"`
+	GuestSignatureData string `json:"guest_signature_data"`
+}
+
+type StaffSignBookingRequest struct {
+	StaffName            string `json:"staff_name"`
+	StaffDeclarationText string `json:"staff_declaration_text"`
+	StaffSignatureData   string `json:"staff_signature_data"`
+}

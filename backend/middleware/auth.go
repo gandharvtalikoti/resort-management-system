@@ -41,6 +41,7 @@ func Protected() fiber.Handler {
 		// Set claims in context
 		c.Locals("user_id", claims["sub"])
 		c.Locals("role", claims["role"])
+		c.Locals("username", claims["username"])
 
 		return c.Next()
 	}
