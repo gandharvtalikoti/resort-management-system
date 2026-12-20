@@ -15,11 +15,11 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: 'Buddha Village Resort',
+  title: 'Buddha Village Resort — Guest Booking Registration',
   description:
-    'Experience tranquility at Buddha Village — a luxury Zen resort where timeless serenity meets modern indulgence. Order food, request services, and manage your stay.',
+    'Experience tranquility at Buddha Village — submit your stay or celebration booking details and guest declaration.',
   icons: {
-    icon: '/favicon.ico',
+    icon: '/tab-logo.png',
   },
 };
 

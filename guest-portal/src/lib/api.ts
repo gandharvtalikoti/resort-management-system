@@ -1,10 +1,25 @@
 import { Order, OrderItem, ServiceTicket, AmenitySlot, MenuItem } from './types';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+const PROD_FALLBACK_API_URL = 'https://d1vlw1sa61ytv6.cloudfront.net/api/v1';
+
+function getBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return PROD_FALLBACK_API_URL;
+  }
+  return 'http://localhost:8080/api/v1';
+}
+
 const RESORT_ID = 'buddha-village';
 
 function resortUrl(path: string): string {
-  return `${BASE_URL}/resorts/${RESORT_ID}/${path}`;
+  return `${getBaseUrl()}/resorts/${RESORT_ID}/${path}`;
 }
 
 function getGuestName(roomId: string): string {
@@ -219,4 +234,139 @@ export async function joinSession(roomId: string, guestName: string): Promise<{ 
     method: 'POST',
     body: JSON.stringify({ guest_name: guestName }),
   });
+}
+
+/* ── Guest Booking Submissions (Form 1 & Form 2) ─────────────────────── */
+
+export type GuestBookingType = 'stay_celebration' | 'stay_only';
+
+export interface GuestBookingPayload {
+  booking_type: GuestBookingType;
+  guest_name: string;
+  gov_id_type: string;
+  gov_id_number: string;
+  gov_id_image?: string;
+  contact_number: string;
+  email: string;
+  check_in_date: string;
+  check_out_date: string;
+  adults_count: number;
+  children_count: number;
+  room_category: string;
+  room_names: string[];
+  food_preference: 'Veg' | 'Non-Veg';
+  special_requests: string;
+  payment_mode: 'Cash' | 'UPI';
+  emergency_contact_number: string;
+
+  // Form 1 exclusive fields
+  cake_flavour?: string;
+  name_on_cake?: string;
+  celebration_venue?: string;
+  celebration_details?: string;
+  celebration_date?: string;
+  celebration_time_slot?: string;
+  candlelight_dinner?: 'Yes' | 'No';
+  advance_amount?: number;
+  balance_amount?: number;
+  mobile_photo_video?: string;
+
+  // Mandatory Terms & Signature
+  terms_accepted: boolean;
+  tc_version: string;
+  form_version: string;
+  guest_signature_data: string;
+}
+
+export interface GuestBookingRecord extends GuestBookingPayload {
+  id: string;
+  resort_id: string;
+  booking_ref: string;
+  agreed_at: string;
+  submitted_at: string;
+  editable_until: string;
+  last_modified_at: string;
+  edit_count: number;
+  sheets_sync_status: string;
+}
+
+export interface CreateGuestBookingResponse {
+  booking_ref: string;
+  booking_type: GuestBookingType;
+  edit_token: string;
+  submitted_at: string;
+  editable_until: string;
+  sheets_sync_status: string;
+  booking: GuestBookingRecord;
+}
+
+export interface EditLookupResponse {
+  can_edit: boolean;
+  expired: boolean;
+  submitted_at: string;
+  editable_until: string;
+  last_modified_at: string;
+  remaining_seconds: number;
+  booking: GuestBookingRecord;
+}
+
+async function parseApiError(err: unknown): Promise<string> {
+  if (err instanceof Error) {
+    const idx = err.message.indexOf('{');
+    if (idx !== -1) {
+      try {
+        const parsed = JSON.parse(err.message.slice(idx));
+        if (parsed.error) return parsed.error;
+      } catch {
+        // fall through
+      }
+    }
+    return err.message;
+  }
+  return 'Request failed. Please try again.';
+}
+
+export async function submitGuestBooking(
+  payload: GuestBookingPayload,
+): Promise<CreateGuestBookingResponse> {
+  try {
+    return await request<CreateGuestBookingResponse>(resortUrl('guest-bookings'), {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    throw new Error(await parseApiError(err));
+  }
+}
+
+export async function getGuestBookingForEdit(token: string): Promise<EditLookupResponse> {
+  try {
+    return await request<EditLookupResponse>(
+      resortUrl(`guest-bookings/edit/${encodeURIComponent(token)}`),
+    );
+  } catch (err) {
+    throw new Error(await parseApiError(err));
+  }
+}
+
+export async function updateGuestBookingByToken(
+  token: string,
+  payload: GuestBookingPayload,
+): Promise<{
+  message: string;
+  booking_ref: string;
+  submitted_at: string;
+  last_modified_at: string;
+  editable_until: string;
+  sheets_sync_status: string;
+  booking: GuestBookingRecord;
+}> {
+  try {
+    return await request(resortUrl(`guest-bookings/edit/${encodeURIComponent(token)}`), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    throw new Error(await parseApiError(err));
+  }
 }

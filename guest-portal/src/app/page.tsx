@@ -1,180 +1,96 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
-
-const ROOM_CATEGORIES = [
-  {
-    label: '🌊 Lake View',
-    rooms: ['Dhyana'],
-  },
-  {
-    label: '🌿 Garden View Rooms',
-    rooms: ['Varada', 'Abhaya', 'Dharmachakra', 'Varda', 'Vitarka'],
-  },
-  {
-    label: '🏕 Tent Stay',
-    rooms: ['Ananda', 'Anjali', 'Karana', 'Shanti'],
-  },
-  {
-    label: '🏡 Entire Property',
-    rooms: ['Whole Property'],
-  },
-];
+import Link from 'next/link';
 
 export default function HomePage() {
-  const [selectedRooms, setSelectedRooms] = useState<string[]>([]);
-  const [guestName, setGuestName] = useState('');
-  const [isNavigating, setIsNavigating] = useState(false);
-  const router = useRouter();
-
-  const toggleRoom = (room: string) => {
-    setSelectedRooms(prev => {
-      // If "Whole Property" is being selected, clear all others
-      if (room === 'Whole Property') {
-        return prev.includes('Whole Property') ? [] : ['Whole Property'];
-      }
-      // If selecting a room while "Whole Property" is selected, remove it
-      const withoutWhole = prev.filter(r => r !== 'Whole Property');
-      if (withoutWhole.includes(room)) {
-        return withoutWhole.filter(r => r !== room);
-      }
-      return [...withoutWhole, room];
-    });
-  };
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const trimmedGuest = guestName.trim();
-    if (selectedRooms.length === 0 || !trimmedGuest) return;
-    
-    // Use the first room as the entry path, but store all rooms
-    const primaryRoom = selectedRooms[0].toLowerCase();
-    
-    // Save guest name and selected rooms for the portal to pick up
-    localStorage.setItem(`guestName_${primaryRoom}`, trimmedGuest);
-    localStorage.setItem(`pending_room_names_${primaryRoom}`, JSON.stringify(selectedRooms));
-    
-    setIsNavigating(true);
-    router.push(`/r/${encodeURIComponent(primaryRoom)}`);
-  }
-
   return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <div className="glass-panel rounded-3xl p-6 sm:p-12 w-full max-w-xl animate-fade-in my-8">
-        {/* Branding */}
-        <div className="text-center mb-8">
+    <main className="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="glass-panel rounded-3xl p-6 sm:p-12 w-full max-w-2xl animate-fade-in my-6">
+        {/* Buddha Village Branding */}
+        <div className="text-center mb-10">
           <div className="flex justify-center mb-6">
-            <img src="/logo.png" alt="Buddha Village Logo" className="h-20 w-auto object-contain animate-pulse-glow" onError={(e) => (e.currentTarget.style.display = 'none')} />
+            <img
+              src="/logo.png"
+              alt="Buddha Village Logo"
+              className="h-20 sm:h-24 w-auto object-contain animate-pulse-glow"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
           </div>
-          <p className="text-foreground-muted text-sm leading-relaxed max-w-sm mx-auto">
-            Welcome to your sanctuary of serenity. Select your room(s) to
-            access your personal guest portal.
+          <span className="inline-block text-[10px] font-semibold uppercase tracking-[0.28em] text-gold mb-2">
+            Buddha Village Resort · Chikaballapur
+          </span>
+          <h1 className="font-display text-2xl sm:text-3xl text-foreground">
+            Guest Booking Registration
+          </h1>
+          <p className="text-foreground-muted text-sm leading-relaxed max-w-md mx-auto mt-2">
+            Welcome to your sanctuary of serenity. Please select your booking type below to enter
+            your stay details and sign the guest declaration.
           </p>
         </div>
 
-        {/* Room Input Form */}
-        <form onSubmit={handleSubmit} className="space-y-8">
-          <div>
-            <label
-              htmlFor="guest-name"
-              className="block text-xs font-medium text-foreground-muted uppercase tracking-widest mb-2"
-            >
-              Guest Name
-            </label>
-            <input
-              id="guest-name"
-              type="text"
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              placeholder="e.g. John Doe"
-              autoComplete="name"
-              className="w-full px-4 py-3.5 bg-background-alt border border-surface rounded-2xl text-center text-xl font-display tracking-wider text-foreground placeholder:text-foreground-muted/50 focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-gold transition-all duration-300"
-            />
-          </div>
-
-          <div>
-            <label
-              className="block text-xs font-medium text-foreground-muted uppercase tracking-widest mb-4"
-            >
-              Select Your Room(s)
-            </label>
-            <div className="space-y-4">
-              {ROOM_CATEGORIES.map((category) => (
-                <div key={category.label} className="rounded-2xl border border-surface bg-background-alt/50 overflow-hidden">
-                  <div className="px-4 py-2 bg-surface/40 border-b border-surface">
-                    <h3 className="text-xs font-semibold text-foreground tracking-wide uppercase">{category.label}</h3>
-                  </div>
-                  <div className="p-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {category.rooms.map((room) => {
-                      const isSelected = selectedRooms.includes(room);
-                      return (
-                        <button
-                          key={room}
-                          type="button"
-                          onClick={() => toggleRoom(room)}
-                          className={`
-                            relative px-3 py-2.5 rounded-xl text-sm font-medium text-left
-                            border-2 transition-all duration-200
-                            ${isSelected
-                              ? 'border-gold bg-gold/10 text-foreground shadow-sm'
-                              : 'border-surface hover:border-surface-hover text-foreground-muted hover:text-foreground'
-                            }
-                          `}
-                        >
-                          <span className="flex items-center gap-2">
-                            <span className={`
-                              w-4 h-4 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-all
-                              ${isSelected ? 'border-gold bg-gold' : 'border-surface-hover bg-transparent'}
-                            `}>
-                              {isSelected && (
-                                <svg className="w-3 h-3 text-background" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                              )}
-                            </span>
-                            <span className="truncate">{room}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={selectedRooms.length === 0 || !guestName.trim() || isNavigating}
-            className="w-full py-4 rounded-2xl font-medium text-sm tracking-wide transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed bg-foreground text-background hover:bg-foreground-muted active:scale-[0.98] shadow-lg"
+        {/* ONLY TWO BOOKING OPTIONS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          {/* Option 1: Guest Stay & Celebration Booking */}
+          <Link
+            href="/book/stay-celebration"
+            className="group rounded-3xl p-6 sm:p-7 border-2 border-gold/35 hover:border-gold bg-gold/[0.06] hover:bg-gold/[0.10] transition-all duration-300 flex flex-col justify-between active:scale-[0.99]"
           >
-            {isNavigating ? (
-              <span className="flex items-center justify-center gap-2">
-                <span className="w-4 h-4 border-2 border-background/30 border-t-background rounded-full animate-spin" />
-                Entering…
+            <div>
+              <div className="w-12 h-12 rounded-2xl bg-gold/15 border border-gold/30 flex items-center justify-center mb-5 text-2xl group-hover:scale-105 transition-transform">
+                ✨
+              </div>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
+                Option 1
               </span>
-            ) : (
-              'Enter Guest Portal'
-            )}
-          </button>
-        </form>
+              <h2 className="font-display text-xl text-foreground mt-1 mb-2 leading-snug">
+                Guest Stay &amp; Celebration Booking
+              </h2>
+              <p className="text-xs text-foreground-muted leading-relaxed">
+                Complete your stay registration along with cake, candlelight dinner, venue, time
+                slot, and celebration preferences.
+              </p>
+            </div>
 
-        {/* Demo Link */}
-        <div className="mt-8 text-center">
-          <button
-            onClick={() => {
-              setIsNavigating(true);
-              router.push('/r/101');
-            }}
-            className="text-xs text-gold hover:text-gold-dark transition-colors duration-200 underline underline-offset-4 decoration-gold/30 hover:decoration-gold-dark/50"
+            <div className="mt-6 pt-4 border-t border-gold/20">
+              <span className="w-full py-3 px-4 rounded-xl bg-gold text-background font-bold text-xs uppercase tracking-[0.12em] flex items-center justify-center gap-2 group-hover:bg-gold-dark transition-colors">
+                Open Celebration Form →
+              </span>
+            </div>
+          </Link>
+
+          {/* Option 2: Stay Booking Details */}
+          <Link
+            href="/book/stay-only"
+            className="group rounded-3xl p-6 sm:p-7 border-2 border-surface-hover hover:border-gold/60 bg-background-alt/70 hover:bg-surface/60 transition-all duration-300 flex flex-col justify-between active:scale-[0.99]"
           >
-            Try demo room → 101
-          </button>
+            <div>
+              <div className="w-12 h-12 rounded-2xl bg-surface border border-surface-hover flex items-center justify-center mb-5 text-2xl group-hover:scale-105 transition-transform">
+                🏡
+              </div>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-foreground-muted group-hover:text-gold transition-colors">
+                Option 2
+              </span>
+              <h2 className="font-display text-xl text-foreground mt-1 mb-2 leading-snug">
+                Stay Booking Details
+              </h2>
+              <p className="text-xs text-foreground-muted leading-relaxed">
+                Register your room stay details, guest count, food preference, payment mode, and
+                signed guest declaration.
+              </p>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-surface">
+              <span className="w-full py-3 px-4 rounded-xl border border-gold text-gold font-bold text-xs uppercase tracking-[0.12em] flex items-center justify-center gap-2 group-hover:bg-gold/10 transition-colors">
+                Open Stay Form →
+              </span>
+            </div>
+          </Link>
         </div>
 
         {/* Footer Tagline */}
-        <p className="mt-8 text-center text-[10px] text-foreground-muted/50 uppercase tracking-[0.2em]">
+        <p className="mt-10 text-center text-[10px] text-foreground-muted/50 uppercase tracking-[0.2em]">
           Love · Live · Live
         </p>
       </div>
