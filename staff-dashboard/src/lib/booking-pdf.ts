@@ -39,17 +39,39 @@ TERMS & CONDITIONS
 27. For individual or group bookings, the person making the booking assumes responsibility for ensuring appropriate conduct by all members included in the booking.
 28. By signing this declaration, guests agree to abide by all the Terms & Conditions. Buddha Village, its owners, management, and staff shall not be held liable for any consequences arising from a guest's violation of these Terms & Conditions.`;
 
-async function loadImageDataUrl(url: string): Promise<string | null> {
+interface LoadedLogo {
+  dataUrl: string;
+  aspectRatio: number;
+}
+
+async function loadLogoWithAspectRatio(url: string): Promise<LoadedLogo | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     const blob = await res.blob();
-    return await new Promise((resolve) => {
+    const dataUrl: string | null = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onloadend = () => resolve((reader.result as string) || null);
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
+    if (!dataUrl) return null;
+
+    // Measure natural pixel dimensions so the logo is never stretched or squeezed
+    const aspectRatio: number = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img.naturalWidth / img.naturalHeight);
+        } else {
+          resolve(6276 / 3172); // exact fallback aspect ratio of logo.png (1.9786)
+        }
+      };
+      img.onerror = () => resolve(6276 / 3172);
+      img.src = dataUrl;
+    });
+
+    return { dataUrl, aspectRatio };
   } catch {
     return null;
   }
@@ -89,52 +111,39 @@ export async function buildBookingPDF(booking: GuestBookingSubmission): Promise<
     ? 'Guest Stay & Celebration Booking'
     : 'Stay Booking Details';
 
-  // ── Top Dark Branded Banner ──
+  // ── Top Dark Branded Banner (Logo Only at Top-Left, Unstretched) ──
+  const bannerHeight = 34;
   doc.setFillColor(18, 18, 18);
-  doc.rect(0, 0, pageWidth, 34, 'F');
+  doc.rect(0, 0, pageWidth, bannerHeight, 'F');
   doc.setFillColor(223, 169, 24);
-  doc.rect(0, 34, pageWidth, 1.4, 'F');
+  doc.rect(0, bannerHeight, pageWidth, 1.4, 'F');
 
-  const logoDataUrl = await loadImageDataUrl('/logo.png');
-  let titleStartX = margin;
-  if (logoDataUrl) {
+  const loadedLogo = await loadLogoWithAspectRatio('/logo.png');
+  if (loadedLogo) {
     try {
-      doc.addImage(logoDataUrl, 'PNG', margin, 6, 21, 21);
-      titleStartX = margin + 25;
+      const logoHeightMm = 22;
+      const logoWidthMm = logoHeightMm * loadedLogo.aspectRatio;
+      const logoY = (bannerHeight - logoHeightMm) / 2;
+      doc.addImage(loadedLogo.dataUrl, 'PNG', margin, logoY, logoWidthMm, logoHeightMm);
     } catch {
       // continue without logo if decoding fails
     }
   }
 
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
-  doc.text('BUDDHA VILLAGE', titleStartX, 15);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(255, 203, 43);
-  doc.text('RESORT & RETREAT  |  CHIKABALLAPUR', titleStartX, 21);
-
-  doc.setTextColor(195, 195, 195);
-  doc.setFontSize(8);
-  doc.text(
-    booking.staff_signed ? 'FINAL COUNTER-SIGNED BOOKING RECORD' : 'GUEST BOOKING SUBMISSION RECORD',
-    titleStartX,
-    27,
-  );
-
-  // Right side reference badge in header
+  // Right side reference & status badge in header
   doc.setTextColor(255, 203, 43);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text(booking.booking_ref, pageWidth - margin, 15, { align: 'right' });
+  doc.text(booking.booking_ref, pageWidth - margin, 13, { align: 'right' });
 
-  doc.setTextColor(220, 220, 220);
+  doc.setTextColor(230, 230, 230);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(bookingTypeLabel, pageWidth - margin, 21, { align: 'right' });
-  doc.text(`Submitted: ${fmtDateTime(booking.submitted_at)}`, pageWidth - margin, 27, {
+  doc.setFontSize(8.2);
+  doc.text(bookingTypeLabel, pageWidth - margin, 19.5, { align: 'right' });
+
+  doc.setTextColor(185, 185, 185);
+  doc.setFontSize(7.6);
+  doc.text(`Submitted: ${fmtDateTime(booking.submitted_at)}`, pageWidth - margin, 25.5, {
     align: 'right',
   });
 

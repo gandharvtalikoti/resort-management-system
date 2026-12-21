@@ -471,7 +471,7 @@ func parseRSAPrivateKey(pemStr string) (*rsa.PrivateKey, error) {
 }
 
 func (svc *SheetsService) ensureTabAndHeader(token, spreadsheetID, tabName string, headers []string) error {
-	metaURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s?fields=sheets.properties.title", url.PathEscape(spreadsheetID))
+	metaURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s?fields=sheets.properties(sheetId,title,index)", url.PathEscape(spreadsheetID))
 	req, _ := http.NewRequest("GET", metaURL, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 
@@ -488,27 +488,42 @@ func (svc *SheetsService) ensureTabAndHeader(token, spreadsheetID, tabName strin
 	var meta struct {
 		Sheets []struct {
 			Properties struct {
-				Title string `json:"title"`
+				SheetID int    `json:"sheetId"`
+				Title   string `json:"title"`
+				Index   int    `json:"index"`
 			} `json:"properties"`
 		} `json:"sheets"`
 	}
 	_ = json.Unmarshal(metaBody, &meta)
 
 	exists := false
+	hasSheet1 := false
+	sheet1ID := 0
 	for _, sh := range meta.Sheets {
 		if sh.Properties.Title == tabName {
 			exists = true
-			break
+		}
+		if sh.Properties.Title == "Sheet1" {
+			hasSheet1 = true
+			sheet1ID = sh.Properties.SheetID
 		}
 	}
 
 	if !exists {
+		desiredIndex := 0
+		if tabName == "Stay Only" {
+			desiredIndex = 1
+		}
 		batchPayload := map[string]interface{}{
 			"requests": []map[string]interface{}{
 				{
 					"addSheet": map[string]interface{}{
 						"properties": map[string]interface{}{
 							"title": tabName,
+							"index": desiredIndex,
+							"gridProperties": map[string]interface{}{
+								"frozenRowCount": 1,
+							},
 						},
 					},
 				},
@@ -527,6 +542,40 @@ func (svc *SheetsService) ensureTabAndHeader(token, spreadsheetID, tabName strin
 		if bResp.StatusCode != http.StatusOK {
 			bBody, _ := io.ReadAll(bResp.Body)
 			return fmt.Errorf("failed to add sheet tab %q (%d): %s", tabName, bResp.StatusCode, string(bBody))
+		}
+	}
+
+	// If a blank default "Sheet1" tab exists alongside our booking tab(s), remove the blank "Sheet1"
+	// so opening the Google Sheet URL immediately displays the active booking tab instead of an empty sheet.
+	if hasSheet1 && tabName != "Sheet1" && (len(meta.Sheets) > 1 || !exists) {
+		s1URL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values/Sheet1!A1:Z20", url.PathEscape(spreadsheetID))
+		s1Req, _ := http.NewRequest("GET", s1URL, nil)
+		s1Req.Header.Set("Authorization", "Bearer "+token)
+		if s1Resp, s1Err := svc.httpClient.Do(s1Req); s1Err == nil {
+			s1Body, _ := io.ReadAll(s1Resp.Body)
+			s1Resp.Body.Close()
+			var s1Data struct {
+				Values [][]interface{} `json:"values"`
+			}
+			_ = json.Unmarshal(s1Body, &s1Data)
+			if len(s1Data.Values) == 0 {
+				delPayload, _ := json.Marshal(map[string]interface{}{
+					"requests": []map[string]interface{}{
+						{
+							"deleteSheet": map[string]interface{}{
+								"sheetId": sheet1ID,
+							},
+						},
+					},
+				})
+				delURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s:batchUpdate", url.PathEscape(spreadsheetID))
+				delReq, _ := http.NewRequest("POST", delURL, bytes.NewReader(delPayload))
+				delReq.Header.Set("Authorization", "Bearer "+token)
+				delReq.Header.Set("Content-Type", "application/json")
+				if delResp, delErr := svc.httpClient.Do(delReq); delErr == nil {
+					delResp.Body.Close()
+				}
+			}
 		}
 	}
 
