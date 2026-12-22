@@ -371,3 +371,26 @@ export async function updateGuestBookingByToken(
     throw new Error(await parseApiError(err));
   }
 }
+
+export async function sendGuestBookingPdfEmail(
+  editToken: string,
+  pdfBase64: string,
+  filename: string,
+  isUpdate: boolean = false,
+): Promise<{ sent: boolean; email: string }> {
+  try {
+    return await request<{ sent: boolean; email: string }>(
+      resortUrl(`guest-bookings/edit/${encodeURIComponent(editToken)}/send-pdf-email`),
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          pdf_base64: pdfBase64,
+          filename,
+          is_update: isUpdate,
+        }),
+      },
+    );
+  } catch (err) {
+    throw new Error(await parseApiError(err));
+  }
+}

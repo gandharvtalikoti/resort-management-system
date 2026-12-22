@@ -27,6 +27,7 @@ func main() {
 	hub := ws.NewHub()
 	sheetsService := services.NewSheetsService(dataStore)
 	sheetsService.StartRetryWorker(3 * time.Minute)
+	emailService := services.NewEmailService()
 
 	// Initialize Fiber app
 	app := fiber.New(fiber.Config{
@@ -55,7 +56,7 @@ func main() {
 	bookingHandler := handlers.NewBookingHandler(dataStore, hub)
 	analyticsHandler := handlers.NewAnalyticsHandler(dataStore)
 	consentHandler := handlers.NewConsentHandler(dataStore, hub)
-	guestBookingHandler := handlers.NewGuestBookingHandler(dataStore, hub, sheetsService)
+	guestBookingHandler := handlers.NewGuestBookingHandler(dataStore, hub, sheetsService, emailService)
 	wsHandler := handlers.NewWebSocketHandler(hub)
 
 	// --- API Routes ---
@@ -93,6 +94,7 @@ func main() {
 	resort.Post("/guest-bookings", guestBookingHandler.CreateGuestBooking)
 	resort.Get("/guest-bookings/edit/:token", guestBookingHandler.GetGuestBookingForEdit)
 	resort.Put("/guest-bookings/edit/:token", guestBookingHandler.UpdateGuestBookingByToken)
+	resort.Post("/guest-bookings/edit/:token/send-pdf-email", guestBookingHandler.SendGuestBookingPDFByToken)
 	
 	// Data fetches - in a real app, GETs might be public for guests filtering by their room_id,
 	// but for staff dashboard, they need to fetch all. For now we keep them public.
@@ -119,6 +121,7 @@ func main() {
 	protectedResort.Get("/guest-bookings/:booking_id", guestBookingHandler.GetGuestBookingDetail)
 	protectedResort.Post("/guest-bookings/:booking_id/staff-sign", guestBookingHandler.StaffSignGuestBooking)
 	protectedResort.Post("/guest-bookings/:booking_id/retry-sync", guestBookingHandler.RetrySheetsSync)
+	protectedResort.Post("/guest-bookings/:booking_id/send-email", guestBookingHandler.StaffSendBookingPDFEmail)
 
 	// --- WebSocket Route ---
 

@@ -315,3 +315,20 @@ export async function retryAllGuestBookingsSheetsSync(): Promise<{
 export async function getSheetsSyncStatusSummary(): Promise<SheetsSyncStatusSummary> {
   return apiFetch<SheetsSyncStatusSummary>('/guest-bookings-sync-status');
 }
+
+export async function sendStaffBookingPdfEmail(
+  bookingId: string,
+  pdfBase64: string,
+  filename: string,
+): Promise<{ sent: boolean; email: string }> {
+  return apiFetch<{ sent: boolean; email: string }>(
+    `/guest-bookings/${encodeURIComponent(bookingId)}/send-email`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        pdf_base64: pdfBase64,
+        filename,
+      }),
+    },
+  );
+}

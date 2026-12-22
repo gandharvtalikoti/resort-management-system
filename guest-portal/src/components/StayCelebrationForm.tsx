@@ -17,11 +17,13 @@ import {
   type FoodPreferenceOption,
 } from '@/lib/booking-constants';
 import {
+  sendGuestBookingPdfEmail,
   submitGuestBooking,
   updateGuestBookingByToken,
   type GuestBookingPayload,
   type GuestBookingRecord,
 } from '@/lib/api';
+import { buildGuestBookingPDF } from '@/lib/booking-pdf';
 import RoomCategorySelector from './RoomCategorySelector';
 import TermsAndSignatureSection from './TermsAndSignatureSection';
 import BookingConfirmationView from './BookingConfirmationView';
@@ -165,6 +167,9 @@ export default function StayCelebrationForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<'sending' | 'sent' | 'failed' | undefined>(
+    undefined,
+  );
   const [confirmation, setConfirmation] = useState<{
     bookingRef: string;
     submittedAt: string;
@@ -348,6 +353,28 @@ export default function StayCelebrationForm({
       guest_portal_origin: typeof window !== 'undefined' ? window.location.origin : undefined,
     };
 
+    const dispatchBackgroundPdfEmail = (
+      record: GuestBookingRecord,
+      token: string,
+      isUpd: boolean,
+    ) => {
+      setEmailStatus('sending');
+      void (async () => {
+        try {
+          const fullRecord: GuestBookingRecord = {
+            ...record,
+            guest_signature_data: record.guest_signature_data || signatureData,
+          };
+          const { pdfDataUri, filename } = await buildGuestBookingPDF(fullRecord);
+          await sendGuestBookingPdfEmail(token, pdfDataUri, filename, isUpd);
+          setEmailStatus('sent');
+        } catch (e) {
+          console.error('Background PDF email failed:', e);
+          setEmailStatus('failed');
+        }
+      })();
+    };
+
     setIsSubmitting(true);
     try {
       if (mode === 'edit' && editToken) {
@@ -359,25 +386,9 @@ export default function StayCelebrationForm({
           editToken,
           isUpdate: true,
         });
+        dispatchBackgroundPdfEmail(res.booking, editToken, true);
       } else {
         const res = await submitGuestBooking(payload);
-        if (typeof window !== 'undefined') {
-          fetch('/api/booking-confirmation', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: payload.email,
-              guest_name: payload.guest_name,
-              booking_ref: res.booking_ref,
-              booking_type: 'stay_celebration',
-              check_in_date: payload.check_in_date,
-              check_out_date: payload.check_out_date,
-              room_category: payload.room_category,
-              edit_url: `${window.location.origin}/edit/${res.edit_token}`,
-              editable_until: res.editable_until,
-            }),
-          }).catch(() => {});
-        }
         setConfirmation({
           bookingRef: res.booking_ref,
           submittedAt: res.submitted_at,
@@ -385,6 +396,7 @@ export default function StayCelebrationForm({
           editToken: res.edit_token,
           isUpdate: false,
         });
+        dispatchBackgroundPdfEmail(res.booking, res.edit_token, false);
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -401,6 +413,8 @@ export default function StayCelebrationForm({
         bookingRef={confirmation.bookingRef}
         bookingType="stay_celebration"
         guestName={guestName.trim()}
+        guestEmail={email.trim()}
+        emailStatus={emailStatus}
         submittedAt={confirmation.submittedAt}
         editableUntil={confirmation.editableUntil}
         editToken={confirmation.editToken}

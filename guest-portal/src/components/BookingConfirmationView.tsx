@@ -7,6 +7,8 @@ interface BookingConfirmationViewProps {
   bookingRef: string;
   bookingType: 'stay_celebration' | 'stay_only';
   guestName: string;
+  guestEmail?: string;
+  emailStatus?: 'sending' | 'sent' | 'failed';
   submittedAt: string;
   editableUntil: string;
   editToken?: string;
@@ -17,6 +19,8 @@ export default function BookingConfirmationView({
   bookingRef,
   bookingType,
   guestName,
+  guestEmail,
+  emailStatus,
   submittedAt,
   editableUntil,
   editToken,
@@ -79,6 +83,28 @@ export default function BookingConfirmationView({
           <p className="text-sm text-foreground-muted mt-2">
             Your {typeLabel.toLowerCase()} details and signed declaration have been securely recorded.
           </p>
+          {guestEmail && emailStatus && (
+            <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs border bg-surface/60 border-gold/30 text-foreground">
+              {emailStatus === 'sending' && (
+                <>
+                  <span className="w-3 h-3 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
+                  <span>
+                    Generating &amp; emailing PDF copy to <strong className="text-gold">{guestEmail}</strong>...
+                  </span>
+                </>
+              )}
+              {emailStatus === 'sent' && (
+                <span className="text-emerald-400">
+                  ✓ Signed booking PDF copy emailed to <strong>{guestEmail}</strong>
+                </span>
+              )}
+              {emailStatus === 'failed' && (
+                <span className="text-amber-300">
+                  Booking saved — email copy could not be delivered to {guestEmail}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Booking Reference Card */}

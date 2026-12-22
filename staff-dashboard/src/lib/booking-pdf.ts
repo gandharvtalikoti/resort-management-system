@@ -90,6 +90,7 @@ function fmtDateTime(iso?: string): string {
 export async function buildBookingPDF(booking: GuestBookingSubmission): Promise<{
   doc: jsPDF;
   blob: Blob;
+  pdfDataUri: string;
   filename: string;
 }> {
   const doc = new jsPDF({
@@ -440,6 +441,7 @@ export async function buildBookingPDF(booking: GuestBookingSubmission): Promise<
   const suffix = booking.staff_signed ? 'Signed' : 'GuestCopy';
   const filename = `BuddhaVillage_${booking.booking_ref}_${safeGuest}_${suffix}.pdf`;
   const blob = doc.output('blob');
+  const pdfDataUri = doc.output('datauristring');
 
-  return { doc, blob, filename };
+  return { doc, blob, pdfDataUri, filename };
 }

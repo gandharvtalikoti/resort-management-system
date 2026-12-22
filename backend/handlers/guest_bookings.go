@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math/big"
 	"regexp"
 	"strings"
@@ -26,13 +29,15 @@ type GuestBookingHandler struct {
 	Store  *store.Store
 	Hub    *ws.Hub
 	Sheets *services.SheetsService
+	Email  *services.EmailService
 }
 
-func NewGuestBookingHandler(s *store.Store, h *ws.Hub, sheets *services.SheetsService) *GuestBookingHandler {
+func NewGuestBookingHandler(s *store.Store, h *ws.Hub, sheets *services.SheetsService, email *services.EmailService) *GuestBookingHandler {
 	return &GuestBookingHandler{
 		Store:  s,
 		Hub:    h,
 		Sheets: sheets,
+		Email:  email,
 	}
 }
 
@@ -733,10 +738,143 @@ func (h *GuestBookingHandler) GetSheetsSyncStatus(c *fiber.Ctx) error {
 	synced, pending, failed := h.Store.GetSheetsSyncStats(resortID)
 
 	return c.JSON(fiber.Map{
-		"configured":   h.Sheets.IsConfigured(),
-		"mode":         h.Sheets.ConfigurationMode(),
-		"synced_count": synced,
+		"configured":    h.Sheets.IsConfigured(),
+		"mode":          h.Sheets.ConfigurationMode(),
+		"synced_count":  synced,
 		"pending_count": pending,
-		"failed_count": failed,
+		"failed_count":  failed,
+	})
+}
+
+func decodePDFBase64(input string) ([]byte, error) {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return nil, fmt.Errorf("pdf_base64 is required")
+	}
+	if idx := strings.Index(trimmed, "base64,"); idx != -1 {
+		trimmed = trimmed[idx+7:]
+	}
+	pdfBytes, err := base64.StdEncoding.DecodeString(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf("invalid base64 PDF data")
+	}
+	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
+		return nil, fmt.Errorf("invalid PDF header")
+	}
+	if len(pdfBytes) > 20*1024*1024 {
+		return nil, fmt.Errorf("PDF attachment exceeds 20 MB limit")
+	}
+	return pdfBytes, nil
+}
+
+// SendGuestBookingPDFByToken handles POST /api/v1/resorts/:id/guest-bookings/edit/:token/send-pdf-email
+// Public (guarded by unguessable 256-bit edit_token) — called in the background immediately after guest hits Submit.
+func (h *GuestBookingHandler) SendGuestBookingPDFByToken(c *fiber.Ctx) error {
+	resortID := c.Params("id")
+	rawToken := strings.TrimSpace(c.Params("token"))
+	if len(rawToken) < 32 {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Invalid booking token"})
+	}
+
+	booking, err := h.Store.GetGuestBookingByTokenHash(resortID, hashEditToken(rawToken))
+	if err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Booking not found"})
+	}
+
+	var req struct {
+		PDFBase64 string `json:"pdf_base64"`
+		Filename  string `json:"filename"`
+		IsUpdate  bool   `json:"is_update"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
+	}
+
+	pdfBytes, err := decodePDFBase64(req.PDFBase64)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	origin := strings.TrimRight(booking.GuestPortalOrigin, "/")
+	if origin == "" {
+		origin = strings.TrimRight(strings.TrimSpace(c.Get("Origin")), "/")
+	}
+	if origin == "" {
+		origin = "https://master-2.d2445lotdqxfrk.amplifyapp.com"
+	}
+	editLink := fmt.Sprintf("%s/edit/%s", origin, rawToken)
+
+	kind := "guest_submission"
+	if req.IsUpdate {
+		kind = "guest_update"
+	}
+
+	if err := h.Email.SendBookingPDFEmail(booking, pdfBytes, req.Filename, editLink, kind); err != nil {
+		log.Printf("[Email] Failed sending guest PDF for %s to %s: %v", booking.BookingRef, booking.Email, err)
+		return c.Status(fiber.StatusBadGateway).JSON(fiber.Map{
+			"sent":  false,
+			"error": err.Error(),
+		})
+	}
+
+	log.Printf("[Email] Sent %s PDF for %s to %s", kind, booking.BookingRef, booking.Email)
+	return c.JSON(fiber.Map{
+		"sent":  true,
+		"email": booking.Email,
+	})
+}
+
+// StaffSendBookingPDFEmail handles POST /api/v1/resorts/:id/guest-bookings/:booking_id/send-email (Staff Protected)
+func (h *GuestBookingHandler) StaffSendBookingPDFEmail(c *fiber.Ctx) error {
+	resortID := c.Params("id")
+	bookingID := c.Params("booking_id")
+
+	booking, err := h.Store.GetGuestBookingByID(resortID, bookingID)
+	if err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Booking not found"})
+	}
+
+	if booking.EditToken == "" {
+		if rawTok, tokHash, genErr := generateEditToken(); genErr == nil {
+			booking.EditToken = rawTok
+			booking.EditTokenHash = tokHash
+			_ = h.Store.UpdateGuestBookingEditToken(booking.ID, rawTok, tokHash)
+		}
+	}
+
+	var req struct {
+		PDFBase64 string `json:"pdf_base64"`
+		Filename  string `json:"filename"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
+	}
+
+	pdfBytes, err := decodePDFBase64(req.PDFBase64)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	origin := strings.TrimRight(booking.GuestPortalOrigin, "/")
+	if origin == "" {
+		origin = "https://master-2.d2445lotdqxfrk.amplifyapp.com"
+	}
+	editLink := ""
+	if booking.EditToken != "" {
+		editLink = fmt.Sprintf("%s/edit/%s", origin, booking.EditToken)
+	}
+
+	if err := h.Email.SendBookingPDFEmail(booking, pdfBytes, req.Filename, editLink, "staff_confirmed"); err != nil {
+		log.Printf("[Email] Staff email failed for %s to %s: %v", booking.BookingRef, booking.Email, err)
+		return c.Status(fiber.StatusBadGateway).JSON(fiber.Map{
+			"sent":  false,
+			"error": err.Error(),
+		})
+	}
+
+	log.Printf("[Email] Staff sent confirmed PDF for %s to %s", booking.BookingRef, booking.Email)
+	return c.JSON(fiber.Map{
+		"sent":  true,
+		"email": booking.Email,
 	})
 }

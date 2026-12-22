@@ -9,6 +9,7 @@ import {
   getSheetsSyncStatusSummary,
   retryAllGuestBookingsSheetsSync,
   retryGuestBookingSheetsSync,
+  sendStaffBookingPdfEmail,
   signGuestBookingAsStaff,
   type GuestBookingSubmission,
   type SheetsSyncStatusSummary,
@@ -34,6 +35,7 @@ export default function StaffBookingManager() {
   const [selectedBooking, setSelectedBooking] = useState<GuestBookingSubmission | null>(null);
   const [loadingDetailId, setLoadingDetailId] = useState<string | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [retryingSyncId, setRetryingSyncId] = useState<string | null>(null);
   const [retryingAllSync, setRetryingAllSync] = useState(false);
 
@@ -142,7 +144,6 @@ export default function StaffBookingManager() {
   const handleDownloadPdf = async (bookingSummary: GuestBookingSubmission) => {
     setGeneratingPdfId(bookingSummary.id);
     try {
-      // Ensure we fetch the full record (with signatures) if needed
       const full =
         selectedBooking && selectedBooking.id === bookingSummary.id
           ? selectedBooking
@@ -154,6 +155,26 @@ export default function StaffBookingManager() {
       toast.error(err instanceof Error ? err.message : 'Failed to generate PDF');
     } finally {
       setGeneratingPdfId(null);
+    }
+  };
+
+  const handleSendEmailDirect = async (bookingSummary: GuestBookingSubmission) => {
+    setSendingEmailId(bookingSummary.id);
+    try {
+      const full =
+        selectedBooking && selectedBooking.id === bookingSummary.id
+          ? selectedBooking
+          : await getGuestBookingDetail(bookingSummary.id);
+      const { pdfDataUri, filename } = await buildBookingPDF(full);
+      const res = await sendStaffBookingPdfEmail(full.id, pdfDataUri, filename);
+      toast.success(`Booking PDF emailed directly to ${res.email}`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Direct email failed — opening email client fallback.',
+      );
+      window.location.href = buildMailtoHref(bookingSummary);
+    } finally {
+      setSendingEmailId(null);
     }
   };
 
@@ -1042,12 +1063,16 @@ Love · Live · Live`;
                     💬 Send WhatsApp
                   </a>
 
-                  <a
-                    href={buildMailtoHref(selectedBooking)}
-                    className="px-4 py-3 rounded-xl bg-surface border border-surface-hover text-foreground hover:border-gold/50 font-semibold text-xs uppercase tracking-wider transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => handleSendEmailDirect(selectedBooking)}
+                    disabled={sendingEmailId === selectedBooking.id}
+                    className="px-4 py-3 rounded-xl bg-surface border border-surface-hover text-foreground hover:border-gold/50 font-semibold text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
                   >
-                    ✉️ Send on Email
-                  </a>
+                    {sendingEmailId === selectedBooking.id
+                      ? '✉️ Sending PDF Email...'
+                      : '✉️ Send on Email'}
+                  </button>
                 </div>
               </section>
             </div>
