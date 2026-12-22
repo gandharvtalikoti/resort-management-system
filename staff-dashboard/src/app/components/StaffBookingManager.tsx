@@ -157,38 +157,9 @@ export default function StaffBookingManager() {
     }
   };
 
-  const handleNativeSharePdf = async (booking: GuestBookingSubmission) => {
-    setGeneratingPdfId(booking.id);
-    try {
-      const { doc, blob, filename } = await buildBookingPDF(booking);
-      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
-      const nav = navigator as Navigator & {
-        canShare?: (data?: ShareData) => boolean;
-      };
-      if (typeof nav.share === 'function' && nav.canShare && nav.canShare({ files: [pdfFile] })) {
-        await nav.share({
-          title: `Buddha Village Booking (${booking.booking_ref})`,
-          text: `Dear ${booking.guest_name}, please find attached your completed Buddha Village booking record (${booking.booking_ref}).`,
-          files: [pdfFile],
-        });
-      } else {
-        doc.save(filename);
-        toast.success(
-          'PDF downloaded to your device. Attach it in WhatsApp or Email to share with the guest.',
-        );
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') return;
-      toast.error('Unable to invoke device share. Downloading PDF instead.');
-    } finally {
-      setGeneratingPdfId(null);
-    }
-  };
-
   const normalizeWhatsAppDigits = (rawPhone?: string): string => {
     const trimmed = (rawPhone || '').trim();
     if (!trimmed) return '';
-    // If the guest explicitly entered an international prefix (+...), keep their country code digits
     if (trimmed.startsWith('+')) {
       return trimmed.replace(/\D/g, '');
     }
@@ -209,7 +180,9 @@ export default function StaffBookingManager() {
     let digits = trimmed.replace(/\D/g, '');
     if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
     if (digits.length === 10) return `+91 ${digits}`;
-    if (digits.length === 12 && digits.startsWith('91')) return `+${digits.slice(0, 2)} ${digits.slice(2)}`;
+    if (digits.length === 12 && digits.startsWith('91')) {
+      return `+${digits.slice(0, 2)} ${digits.slice(2)}`;
+    }
     return `+91 ${trimmed}`;
   };
 
@@ -240,8 +213,44 @@ export default function StaffBookingManager() {
   };
 
   const buildMailtoHref = (booking: GuestBookingSubmission): string => {
-    const subject = `Buddha Village Resort — Signed Booking Record (${booking.booking_ref})`;
-    const body = `Dear ${booking.guest_name},\n\nThank you for choosing Buddha Village Resort, Chikaballapur.\n\nYour booking record (Reference: ${booking.booking_ref}) for ${booking.check_in_date} to ${booking.check_out_date} (${booking.room_category}) has been verified and counter-signed.\n\nPlease find your completed PDF booking document attached.\n\nWarm regards,\nBuddha Village Resort Team`;
+    const typeLabel =
+      booking.booking_type === 'stay_celebration'
+        ? 'Guest Stay & Celebration Booking'
+        : 'Stay Booking Details';
+    const roomsLine =
+      booking.room_names && booking.room_names.length > 0
+        ? `${booking.room_category} (${booking.room_names.join(', ')})`
+        : booking.room_category;
+    const paxLine = `${booking.adults_count} Adult(s), ${booking.children_count} Child(ren)`;
+    const editLink = getGuestEditLink(booking);
+    const editParagraph = editLink
+      ? `\nYou can also view your submitted form and edit your details within 24 hours of submission using this link:\n${editLink}\n`
+      : '';
+
+    const subject = `Buddha Village Resort — Confirmed Booking Details (${booking.booking_ref})`;
+    const body = `Namaste ${booking.guest_name},
+
+Thank you for choosing Buddha Village Resort, Chikaballapur. We are delighted to host you!
+
+Your ${typeLabel} has been verified and counter-signed by our team. Here is a summary of your booking:
+
+• Booking Reference: ${booking.booking_ref}
+• Booking Type: ${typeLabel}
+• Check-In Date: ${booking.check_in_date}
+• Check-Out Date: ${booking.check_out_date}
+• Room Category: ${roomsLine}
+• Guests: ${paxLine}
+• Food Preference: ${booking.food_preference}
+${editParagraph}
+Please find your signed Buddha Village booking confirmation PDF attached to this email for your records.
+
+If you need any assistance before your arrival, please feel free to reply to this email or reach out to us on WhatsApp.
+
+Warm regards,
+Team Buddha Village Resort
+Chikaballapur
+Love · Live · Live`;
+
     return `mailto:${encodeURIComponent(booking.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
@@ -1024,15 +1033,6 @@ export default function StaffBookingManager() {
                         : '↓ Download Guest Booking PDF'}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleNativeSharePdf(selectedBooking)}
-                    disabled={generatingPdfId === selectedBooking.id}
-                    className="px-4 py-3 rounded-xl border border-gold text-gold font-semibold text-xs uppercase tracking-wider hover:bg-gold/10 transition-colors disabled:opacity-50"
-                  >
-                    📤 Share PDF File
-                  </button>
-
                   <a
                     href={buildWhatsAppHref(selectedBooking)}
                     target="_blank"
@@ -1046,7 +1046,7 @@ export default function StaffBookingManager() {
                     href={buildMailtoHref(selectedBooking)}
                     className="px-4 py-3 rounded-xl bg-surface border border-surface-hover text-foreground hover:border-gold/50 font-semibold text-xs uppercase tracking-wider transition-colors"
                   >
-                    ✉️ Open Email Draft
+                    ✉️ Send on Email
                   </a>
                 </div>
               </section>
