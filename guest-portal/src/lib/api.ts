@@ -254,7 +254,7 @@ export interface GuestBookingPayload {
   children_count: number;
   room_category: string;
   room_names: string[];
-  food_preference: 'Veg' | 'Non-Veg';
+  food_preference: 'Veg' | 'Non-Veg' | 'Both';
   special_requests: string;
   payment_mode: 'Cash' | 'UPI';
   emergency_contact_number: string;
@@ -276,6 +276,7 @@ export interface GuestBookingPayload {
   tc_version: string;
   form_version: string;
   guest_signature_data: string;
+  guest_portal_origin?: string;
 }
 
 export interface GuestBookingRecord extends GuestBookingPayload {

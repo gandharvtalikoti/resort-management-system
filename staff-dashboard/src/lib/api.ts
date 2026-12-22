@@ -192,6 +192,8 @@ export interface GuestBookingSubmission {
   resort_id: string;
   booking_ref: string;
   booking_type: 'stay_celebration' | 'stay_only';
+  edit_token?: string;
+  guest_portal_origin?: string;
   guest_name: string;
   gov_id_type: string;
   gov_id_number: string;

@@ -4,27 +4,28 @@ import { useRef, useState } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
 import { TC_CLAUSES, TC_VERSION } from '@/lib/booking-constants';
 
-export interface TermsAndSignatureHandle {
-  getSignatureDataUrl: () => string;
-  isEmpty: () => boolean;
-}
-
 interface TermsAndSignatureSectionProps {
   termsAccepted: boolean;
   onTermsAcceptedChange: (accepted: boolean) => void;
   sigCanvasRef: React.RefObject<SignatureCanvas | null>;
+  onSignatureBegin?: () => void;
   existingSignature?: string;
   keepExistingSignature?: boolean;
   onToggleKeepExistingSignature?: (keep: boolean) => void;
+  termsError?: string;
+  signatureError?: string;
 }
 
 export default function TermsAndSignatureSection({
   termsAccepted,
   onTermsAcceptedChange,
   sigCanvasRef,
+  onSignatureBegin,
   existingSignature,
   keepExistingSignature = false,
   onToggleKeepExistingSignature,
+  termsError,
+  signatureError,
 }: TermsAndSignatureSectionProps) {
   const [hasScrolled, setHasScrolled] = useState(false);
   const scrollBoxRef = useRef<HTMLDivElement>(null);
@@ -109,31 +110,54 @@ export default function TermsAndSignatureSection({
       )}
 
       {/* Explicit Acceptance Checkbox */}
-      <label
-        htmlFor="accept-buddha-village-terms"
-        className={`flex items-start gap-3.5 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
-          termsAccepted
-            ? 'border-gold bg-gold/10'
-            : 'border-surface bg-background-alt/60 hover:border-surface-hover'
-        }`}
+      <div
+        id="field-terms"
+        className={
+          termsError
+            ? 'rounded-2xl p-3 -mx-3 border border-red-500 bg-red-500/[0.06] transition-all'
+            : ''
+        }
       >
-        <input
-          id="accept-buddha-village-terms"
-          type="checkbox"
-          checked={termsAccepted}
-          onChange={(e) => onTermsAcceptedChange(e.target.checked)}
-          className="mt-1 h-5 w-5 accent-[#FFCB2B] rounded cursor-pointer flex-shrink-0"
-        />
-        <span className="text-xs sm:text-sm text-foreground leading-relaxed">
-          <span className="font-semibold text-gold">Declaration Acceptance *</span> — I confirm
-          that the booking details entered above are accurate, and I have read, understood, and
-          agree to abide by all 28 clauses of the{' '}
-          <span className="font-medium">Buddha Village Terms &amp; Conditions ({TC_VERSION})</span>.
-        </span>
-      </label>
+        <label
+          htmlFor="accept-buddha-village-terms"
+          className={`flex items-start gap-3.5 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+            termsError
+              ? 'border-red-500 bg-red-500/10'
+              : termsAccepted
+                ? 'border-gold bg-gold/10'
+                : 'border-surface bg-background-alt/60 hover:border-surface-hover'
+          }`}
+        >
+          <input
+            id="accept-buddha-village-terms"
+            type="checkbox"
+            checked={termsAccepted}
+            onChange={(e) => onTermsAcceptedChange(e.target.checked)}
+            className="mt-1 h-5 w-5 accent-[#FFCB2B] rounded cursor-pointer flex-shrink-0"
+          />
+          <span className="text-xs sm:text-sm text-foreground leading-relaxed">
+            <span className="font-semibold text-gold">Declaration Acceptance *</span> — I confirm
+            that the booking details entered above are accurate, and I have read, understood, and
+            agree to abide by all 28 clauses of the{' '}
+            <span className="font-medium">Buddha Village Terms &amp; Conditions ({TC_VERSION})</span>.
+          </span>
+        </label>
+        {termsError && (
+          <p className="mt-2 text-xs font-medium text-red-400 flex items-center gap-1.5">
+            <span>⚠</span> {termsError}
+          </p>
+        )}
+      </div>
 
       {/* Digital Signature Pad */}
-      <div className="space-y-3">
+      <div
+        id="field-signature"
+        className={`space-y-3 ${
+          signatureError
+            ? 'rounded-2xl p-3.5 -mx-3.5 border border-red-500 bg-red-500/[0.06] transition-all'
+            : ''
+        }`}
+      >
         <div className="flex items-center justify-between flex-wrap gap-2">
           <label className="block text-xs font-semibold text-foreground uppercase tracking-wider">
             Guest Digital Signature <span className="text-gold">*</span>
@@ -165,10 +189,15 @@ export default function TermsAndSignatureSection({
             <p className="text-xs text-foreground-muted">
               Sign inside the box below using your finger or mouse:
             </p>
-            <div className="bg-white rounded-2xl overflow-hidden border-2 border-surface focus-within:border-gold shadow-inner">
+            <div
+              className={`bg-white rounded-2xl overflow-hidden border-2 shadow-inner ${
+                signatureError ? 'border-red-500' : 'border-surface focus-within:border-gold'
+              }`}
+            >
               <SignatureCanvas
                 ref={sigCanvasRef}
                 penColor="black"
+                onBegin={onSignatureBegin}
                 canvasProps={{
                   className: 'w-full h-44 sm:h-52 cursor-crosshair touch-none',
                 }}
@@ -188,6 +217,11 @@ export default function TermsAndSignatureSection({
               </button>
             </div>
           </>
+        )}
+        {signatureError && (
+          <p className="text-xs font-medium text-red-400 flex items-center gap-1.5">
+            <span>⚠</span> {signatureError}
+          </p>
         )}
       </div>
     </section>

@@ -190,11 +190,13 @@ type GuestBill struct {
 // --- Guest Booking Submission Models (Form 1 & Form 2) ---
 
 type GuestBookingSubmission struct {
-	ID            string `json:"id" gorm:"primaryKey"`
-	ResortID      string `json:"resort_id" gorm:"index"`
-	BookingRef    string `json:"booking_ref" gorm:"uniqueIndex;not null"`
-	BookingType   string `json:"booking_type" gorm:"index;not null"` // "stay_celebration" | "stay_only"
-	EditTokenHash string `json:"-" gorm:"uniqueIndex;not null"`
+	ID                string `json:"id" gorm:"primaryKey"`
+	ResortID          string `json:"resort_id" gorm:"index"`
+	BookingRef        string `json:"booking_ref" gorm:"uniqueIndex;not null"`
+	BookingType       string `json:"booking_type" gorm:"index;not null"` // "stay_celebration" | "stay_only"
+	EditTokenHash     string `json:"-" gorm:"uniqueIndex;not null"`
+	EditToken         string `json:"edit_token,omitempty"`
+	GuestPortalOrigin string `json:"guest_portal_origin,omitempty"`
 
 	// Shared Fields (Form 1 & Form 2)
 	GuestName              string   `json:"guest_name"`
@@ -209,7 +211,7 @@ type GuestBookingSubmission struct {
 	ChildrenCount          int      `json:"children_count"`
 	RoomCategory           string   `json:"room_category"`
 	RoomNames              []string `json:"room_names" gorm:"serializer:json;type:text"`
-	FoodPreference         string   `json:"food_preference"` // "Veg" | "Non-Veg"
+	FoodPreference         string   `json:"food_preference"` // "Veg" | "Non-Veg" | "Both"
 	SpecialRequests        string   `json:"special_requests" gorm:"type:text"`
 	PaymentMode            string   `json:"payment_mode"` // "Cash" | "UPI"
 	EmergencyContactNumber string   `json:"emergency_contact_number"`
@@ -293,6 +295,7 @@ type GuestBookingPayload struct {
 	TCVersion          string `json:"tc_version"`
 	FormVersion        string `json:"form_version"`
 	GuestSignatureData string `json:"guest_signature_data"`
+	GuestPortalOrigin  string `json:"guest_portal_origin,omitempty"`
 }
 
 type StaffSignBookingRequest struct {

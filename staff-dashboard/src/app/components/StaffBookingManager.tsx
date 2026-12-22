@@ -185,14 +185,57 @@ export default function StaffBookingManager() {
     }
   };
 
+  const normalizeWhatsAppDigits = (rawPhone?: string): string => {
+    const trimmed = (rawPhone || '').trim();
+    if (!trimmed) return '';
+    // If the guest explicitly entered an international prefix (+...), keep their country code digits
+    if (trimmed.startsWith('+')) {
+      return trimmed.replace(/\D/g, '');
+    }
+    let digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    if (!digits.startsWith('91') || digits.length === 10) {
+      digits = `91${digits}`;
+    }
+    return digits;
+  };
+
+  const formatWhatsAppDisplay = (rawPhone?: string): string => {
+    const trimmed = (rawPhone || '').trim();
+    if (!trimmed) return '-';
+    if (trimmed.startsWith('+')) return trimmed;
+    let digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+    if (digits.length === 10) return `+91 ${digits}`;
+    if (digits.length === 12 && digits.startsWith('91')) return `+${digits.slice(0, 2)} ${digits.slice(2)}`;
+    return `+91 ${trimmed}`;
+  };
+
+  const getGuestEditLink = (booking: GuestBookingSubmission): string => {
+    if (!booking.edit_token) return '';
+    const fallbackOrigin =
+      process.env.NEXT_PUBLIC_GUEST_PORTAL_URL ||
+      (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? 'http://localhost:3000'
+        : 'https://master-2.d2445lotdqxfrk.amplifyapp.com');
+    const origin = (booking.guest_portal_origin || fallbackOrigin).replace(/\/+$/, '');
+    return `${origin}/edit/${booking.edit_token}`;
+  };
+
   const buildWhatsAppHref = (booking: GuestBookingSubmission): string => {
-    let digits = (booking.contact_number || '').replace(/\D/g, '');
-    if (digits.length === 10) digits = `91${digits}`;
+    const digits = normalizeWhatsAppDigits(booking.contact_number);
     const typeLabel =
       booking.booking_type === 'stay_celebration'
         ? 'Guest Stay & Celebration Booking'
         : 'Stay Booking Details';
-    const msg = `Namaste ${booking.guest_name},\n\nThank you for choosing *Buddha Village Resort*. Your *${typeLabel}* (Ref: *${booking.booking_ref}*) for ${booking.check_in_date} to ${booking.check_out_date} (${booking.room_category}) has been verified and counter-signed by our team.\n\nPlease find your signed booking confirmation PDF attached.`;
+    const editLink = getGuestEditLink(booking);
+    const editSection = editLink
+      ? `\n\nYou can view your submitted form and edit your details within 24 hours here:\n${editLink}`
+      : '';
+    const msg = `Namaste ${booking.guest_name},\n\nThank you for choosing *Buddha Village Resort*. Your *${typeLabel}* (Ref: *${booking.booking_ref}*) for ${booking.check_in_date} to ${booking.check_out_date} (${booking.room_category}) has been verified and counter-signed by our team.${editSection}`;
     return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -490,8 +533,8 @@ export default function StaffBookingManager() {
                         <div className="font-semibold text-foreground text-base">
                           {booking.guest_name}
                         </div>
-                        <div className="text-xs text-foreground-muted">
-                          {booking.contact_number}
+                        <div className="text-xs text-emerald-400/90 font-mono">
+                          WA: {formatWhatsAppDisplay(booking.contact_number)}
                         </div>
                         <div className="text-xs text-foreground-muted">{booking.email}</div>
                       </td>
@@ -561,6 +604,14 @@ export default function StaffBookingManager() {
                           >
                             {generatingPdfId === booking.id ? 'PDF...' : '↓ PDF'}
                           </button>
+                          <a
+                            href={buildWhatsAppHref(booking)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 font-semibold text-xs uppercase tracking-wider transition-colors"
+                          >
+                            💬 Send WhatsApp
+                          </a>
                         </div>
                       </td>
                     </tr>
@@ -628,8 +679,10 @@ export default function StaffBookingManager() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-xs text-foreground-muted block">Contact Number</span>
-                    <span className="text-foreground">{selectedBooking.contact_number}</span>
+                    <span className="text-xs text-foreground-muted block">WhatsApp Number</span>
+                    <span className="text-foreground font-mono">
+                      {formatWhatsAppDisplay(selectedBooking.contact_number)}
+                    </span>
                   </div>
                   <div>
                     <span className="text-xs text-foreground-muted block">Email ID</span>
@@ -986,7 +1039,7 @@ export default function StaffBookingManager() {
                     rel="noopener noreferrer"
                     className="px-4 py-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 font-semibold text-xs uppercase tracking-wider transition-colors"
                   >
-                    💬 Open WhatsApp Chat
+                    💬 Send WhatsApp
                   </a>
 
                   <a

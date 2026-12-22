@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
@@ -74,6 +75,93 @@ func (h *GuestBookingHandler) generateUniqueBookingRef(now time.Time) string {
 	return fmt.Sprintf("BV-%s-%s", datePart, strings.ToUpper(uuid.New().String()[:6]))
 }
 
+var (
+	whitespaceOrHyphenRe = regexp.MustCompile(`[\s\-]+`)
+	aadhaarRe            = regexp.MustCompile(`^\d{12}$`)
+	panRe                = regexp.MustCompile(`^[A-Z]{5}[0-9]{4}[A-Z]$`)
+	passportIndianRe     = regexp.MustCompile(`^[A-Z][0-9]{7}$`)
+	passportIntlRe       = regexp.MustCompile(`^[A-Z0-9]{8,9}$`)
+	voterIDRe            = regexp.MustCompile(`^[A-Z]{3}[0-9]{7}$`)
+	drivingLicenceRe     = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,12}$`)
+	digitsOnlyRe         = regexp.MustCompile(`^\d+$`)
+)
+
+func normalizeAndValidateGovID(govIDType, rawNumber string) (string, error) {
+	cleaned := strings.ToUpper(whitespaceOrHyphenRe.ReplaceAllString(strings.TrimSpace(rawNumber), ""))
+	if cleaned == "" {
+		return "", fmt.Errorf("Government ID Number is required")
+	}
+
+	switch strings.TrimSpace(govIDType) {
+	case "", "Aadhaar Card":
+		if !aadhaarRe.MatchString(cleaned) {
+			return "", fmt.Errorf("Aadhaar Card number must be exactly 12 digits")
+		}
+	case "PAN Card":
+		if !panRe.MatchString(cleaned) {
+			return "", fmt.Errorf("PAN Card must be 10 characters in format ABCDE1234F (5 letters, 4 digits, 1 letter)")
+		}
+	case "Passport":
+		hasLetter := false
+		digitCount := 0
+		for _, ch := range cleaned {
+			if ch >= 'A' && ch <= 'Z' {
+				hasLetter = true
+			} else if ch >= '0' && ch <= '9' {
+				digitCount++
+			}
+		}
+		if !(passportIndianRe.MatchString(cleaned) || (passportIntlRe.MatchString(cleaned) && hasLetter && digitCount >= 5)) {
+			return "", fmt.Errorf("Passport number must be 8–9 alphanumeric characters (e.g. A1234567)")
+		}
+	case "Voter ID":
+		if !voterIDRe.MatchString(cleaned) {
+			return "", fmt.Errorf("Voter ID must be 10 characters (3 letters followed by 7 digits, e.g. ABC1234567)")
+		}
+	case "Driving Licence":
+		if !drivingLicenceRe.MatchString(cleaned) {
+			return "", fmt.Errorf("Driving Licence must be 15–16 alphanumeric characters starting with State & RTO code (e.g. KA0120201234567)")
+		}
+	default:
+		if len(cleaned) < 6 || len(cleaned) > 20 {
+			return "", fmt.Errorf("Please enter a valid Government ID number")
+		}
+	}
+
+	return cleaned, nil
+}
+
+func validatePhoneInput(label, raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("%s is required", label)
+	}
+	compact := regexp.MustCompile(`[\s\-\(\)]+`).ReplaceAllString(trimmed, "")
+	if strings.HasPrefix(compact, "+") {
+		digits := compact[1:]
+		if !digitsOnlyRe.MatchString(digits) || len(digits) < 8 || len(digits) > 15 {
+			return fmt.Errorf("Please enter a valid %s", label)
+		}
+		if strings.HasPrefix(digits, "91") && len(digits) != 12 {
+			return fmt.Errorf("%s with +91 must contain 10 digits after +91", label)
+		}
+		return nil
+	}
+	if !digitsOnlyRe.MatchString(compact) {
+		return fmt.Errorf("%s must contain only digits (or start with +country code)", label)
+	}
+	if len(compact) == 10 {
+		return nil
+	}
+	if len(compact) == 11 && strings.HasPrefix(compact, "0") {
+		return nil
+	}
+	if len(compact) == 12 && strings.HasPrefix(compact, "91") {
+		return nil
+	}
+	return fmt.Errorf("Please enter a valid 10-digit %s", label)
+}
+
 func validateGuestBookingPayload(req *models.GuestBookingPayload, expectedType string) error {
 	bType := req.BookingType
 	if expectedType != "" {
@@ -86,11 +174,14 @@ func validateGuestBookingPayload(req *models.GuestBookingPayload, expectedType s
 	if strings.TrimSpace(req.GuestName) == "" {
 		return fmt.Errorf("Booking Name is required")
 	}
-	if strings.TrimSpace(req.GovIDNumber) == "" && strings.TrimSpace(req.GovIDImage) == "" {
-		return fmt.Errorf("Government ID number or uploaded ID photo is required")
+	normalizedID, err := normalizeAndValidateGovID(req.GovIDType, req.GovIDNumber)
+	if err != nil {
+		return err
 	}
-	if strings.TrimSpace(req.ContactNumber) == "" {
-		return fmt.Errorf("Contact Number is required")
+	req.GovIDNumber = normalizedID
+
+	if err := validatePhoneInput("WhatsApp Number", req.ContactNumber); err != nil {
+		return err
 	}
 	if strings.TrimSpace(req.Email) == "" || !strings.Contains(req.Email, "@") {
 		return fmt.Errorf("A valid Email ID is required")
@@ -110,14 +201,14 @@ func validateGuestBookingPayload(req *models.GuestBookingPayload, expectedType s
 	if strings.TrimSpace(req.RoomCategory) == "" {
 		return fmt.Errorf("Room Category is required")
 	}
-	if req.FoodPreference != "Veg" && req.FoodPreference != "Non-Veg" {
-		return fmt.Errorf("Food Preference must be 'Veg' or 'Non-Veg'")
+	if req.FoodPreference != "Veg" && req.FoodPreference != "Non-Veg" && req.FoodPreference != "Both" {
+		return fmt.Errorf("Food Preference must be 'Veg', 'Non-Veg', or 'Both'")
 	}
 	if req.PaymentMode != "Cash" && req.PaymentMode != "UPI" {
 		return fmt.Errorf("Mode of Payment must be 'Cash' or 'UPI'")
 	}
-	if strings.TrimSpace(req.EmergencyContactNumber) == "" {
-		return fmt.Errorf("Emergency Contact Number is required")
+	if err := validatePhoneInput("Emergency Contact Number", req.EmergencyContactNumber); err != nil {
+		return err
 	}
 
 	if bType == "stay_celebration" {
@@ -204,12 +295,22 @@ func (h *GuestBookingHandler) CreateGuestBooking(c *fiber.Ctx) error {
 		govIDType = "Aadhaar Card"
 	}
 
+	portalOrigin := strings.TrimRight(strings.TrimSpace(req.GuestPortalOrigin), "/")
+	if portalOrigin == "" {
+		portalOrigin = strings.TrimRight(strings.TrimSpace(c.Get("Origin")), "/")
+	}
+	if portalOrigin == "" {
+		portalOrigin = "https://master-2.d2445lotdqxfrk.amplifyapp.com"
+	}
+
 	booking := models.GuestBookingSubmission{
 		ID:                     uuid.New().String(),
 		ResortID:               resortID,
 		BookingRef:             bookingRef,
 		BookingType:            req.BookingType,
 		EditTokenHash:          tokenHash,
+		EditToken:              rawToken,
+		GuestPortalOrigin:      portalOrigin,
 		GuestName:              strings.TrimSpace(req.GuestName),
 		GovIDType:              govIDType,
 		GovIDNumber:            strings.TrimSpace(req.GovIDNumber),
@@ -262,9 +363,10 @@ func (h *GuestBookingHandler) CreateGuestBooking(c *fiber.Ctx) error {
 	// Synchronise with Google Sheets (never fails the primary database write)
 	_ = h.Sheets.SyncBooking(&booking)
 
-	// Broadcast to Staff Dashboard via WebSocket (omit heavy gov_id_image in WS broadcast)
+	// Broadcast to Staff Dashboard via WebSocket (omit heavy gov_id_image & private edit_token on public WS)
 	wsCopy := booking
 	wsCopy.GovIDImage = ""
+	wsCopy.EditToken = ""
 	payload, _ := json.Marshal(wsCopy)
 	event := models.WSEvent{
 		Type:      "new_guest_booking",
@@ -316,6 +418,7 @@ func (h *GuestBookingHandler) GetGuestBookingForEdit(c *fiber.Ctx) error {
 			booking.GovIDNumber = "XXXX-" + booking.GovIDNumber[len(booking.GovIDNumber)-4:]
 		}
 	}
+	booking.EditToken = ""
 
 	return c.JSON(fiber.Map{
 		"can_edit":          canEdit,
@@ -432,6 +535,7 @@ func (h *GuestBookingHandler) UpdateGuestBookingByToken(c *fiber.Ctx) error {
 
 	wsCopy := *booking
 	wsCopy.GovIDImage = ""
+	wsCopy.EditToken = ""
 	payload, _ := json.Marshal(wsCopy)
 	event := models.WSEvent{
 		Type:      "updated_guest_booking",
@@ -467,6 +571,15 @@ func (h *GuestBookingHandler) GetGuestBookings(c *fiber.Ctx) error {
 	if bookings == nil {
 		bookings = []models.GuestBookingSubmission{}
 	}
+	for i := range bookings {
+		if bookings[i].EditToken == "" {
+			if rawTok, tokHash, genErr := generateEditToken(); genErr == nil {
+				bookings[i].EditToken = rawTok
+				bookings[i].EditTokenHash = tokHash
+				_ = h.Store.UpdateGuestBookingEditToken(bookings[i].ID, rawTok, tokHash)
+			}
+		}
+	}
 	return c.JSON(bookings)
 }
 
@@ -480,6 +593,13 @@ func (h *GuestBookingHandler) GetGuestBookingDetail(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 			"error": "Booking not found",
 		})
+	}
+	if booking.EditToken == "" {
+		if rawTok, tokHash, genErr := generateEditToken(); genErr == nil {
+			booking.EditToken = rawTok
+			booking.EditTokenHash = tokHash
+			_ = h.Store.UpdateGuestBookingEditToken(booking.ID, rawTok, tokHash)
+		}
 	}
 	return c.JSON(booking)
 }
@@ -538,6 +658,7 @@ func (h *GuestBookingHandler) StaffSignGuestBooking(c *fiber.Ctx) error {
 
 	wsCopy := *updated
 	wsCopy.GovIDImage = ""
+	wsCopy.EditToken = ""
 	payload, _ := json.Marshal(wsCopy)
 	event := models.WSEvent{
 		Type:      "staff_signed_guest_booking",

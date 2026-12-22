@@ -3,7 +3,16 @@
 import { useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import SignatureCanvas from 'react-signature-canvas';
-import { GOV_ID_TYPES, TC_VERSION } from '@/lib/booking-constants';
+import {
+  FOOD_PREFERENCES,
+  GOV_ID_RULES,
+  GOV_ID_TYPES,
+  sanitizeGovIdInput,
+  TC_VERSION,
+  validateGovIdNumber,
+  validatePhoneField,
+  type FoodPreferenceOption,
+} from '@/lib/booking-constants';
 import {
   submitGuestBooking,
   updateGuestBookingByToken,
@@ -13,12 +22,28 @@ import {
 import RoomCategorySelector from './RoomCategorySelector';
 import TermsAndSignatureSection from './TermsAndSignatureSection';
 import BookingConfirmationView from './BookingConfirmationView';
+import DatePickerInput from './DatePickerInput';
 
 interface StayOnlyFormProps {
   mode?: 'create' | 'edit';
   editToken?: string;
   initialBooking?: GuestBookingRecord;
 }
+
+const FIELD_ORDER = [
+  'guestName',
+  'govIdNumber',
+  'whatsappNumber',
+  'email',
+  'dates',
+  'pax',
+  'roomCategory',
+  'foodPreference',
+  'paymentMode',
+  'emergencyContact',
+  'terms',
+  'signature',
+] as const;
 
 export default function StayOnlyForm({
   mode = 'create',
@@ -31,7 +56,7 @@ export default function StayOnlyForm({
   const [govIdNumber, setGovIdNumber] = useState(initialBooking?.gov_id_number ?? '');
   const [govIdImage, setGovIdImage] = useState(initialBooking?.gov_id_image ?? '');
 
-  // 2. Contact Details & Email ID
+  // 2. WhatsApp Number & Email ID
   const [contactNumber, setContactNumber] = useState(initialBooking?.contact_number ?? '');
   const [email, setEmail] = useState(initialBooking?.email ?? '');
 
@@ -47,9 +72,9 @@ export default function StayOnlyForm({
   const [roomCategory, setRoomCategory] = useState(initialBooking?.room_category ?? '');
   const [roomNames, setRoomNames] = useState<string[]>(initialBooking?.room_names ?? []);
 
-  // 6. Food Preference – Veg / Non-Veg
-  const [foodPreference, setFoodPreference] = useState<'Veg' | 'Non-Veg' | ''>(
-    (initialBooking?.food_preference as 'Veg' | 'Non-Veg') ?? '',
+  // 6. Food Preference – Veg / Non-Veg / Both
+  const [foodPreference, setFoodPreference] = useState<FoodPreferenceOption | ''>(
+    (initialBooking?.food_preference as FoodPreferenceOption) ?? '',
   );
 
   // 7. Special Request / Attention (if any)
@@ -67,10 +92,13 @@ export default function StayOnlyForm({
 
   // Terms & Signature
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [keepExistingSig, setKeepExistingSig] = useState(mode === 'edit' && !!initialBooking?.guest_signature_data);
+  const [keepExistingSig, setKeepExistingSig] = useState(
+    mode === 'edit' && !!initialBooking?.guest_signature_data,
+  );
   const sigCanvasRef = useRef<SignatureCanvas | null>(null);
 
-  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     bookingRef: string;
@@ -80,65 +108,118 @@ export default function StayOnlyForm({
     isUpdate: boolean;
   } | null>(null);
 
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const scrollToFirstInvalidField = (errors: Record<string, string>) => {
+    const firstKey = FIELD_ORDER.find((k) => Boolean(errors[k]));
+    if (!firstKey || typeof document === 'undefined') return;
+    const container = document.getElementById(`field-${firstKey}`);
+    if (container) {
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector<HTMLElement>('input, select, textarea');
+      if (focusable) {
+        setTimeout(() => focusable.focus({ preventScroll: true }), 320);
+      }
+    }
+  };
+
   const handleIdImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      setError('Government ID image must be under 5 MB.');
+      setFieldErrors((prev) => ({
+        ...prev,
+        govIdNumber: 'Government ID photo must be under 5 MB.',
+      }));
       return;
     }
     const reader = new FileReader();
     reader.onloadend = () => {
       setGovIdImage(reader.result as string);
-      setError('');
     };
     reader.readAsDataURL(file);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
+    setSubmitError('');
 
-    if (!guestName.trim()) return setError('Please enter the Booking Name.');
-    if (!govIdNumber.trim() && !govIdImage)
-      return setError('Please enter your Government ID Number or upload an ID photo.');
-    if (!contactNumber.trim() || contactNumber.replace(/\D/g, '').length < 10)
-      return setError('Please enter a valid 10-digit Contact Number.');
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-      return setError('Please enter a valid Email ID.');
-    if (!checkInDate || !checkOutDate)
-      return setError('Please select both Check-in and Check-out dates.');
-    if (checkOutDate < checkInDate)
-      return setError('Check-out date cannot be earlier than Check-in date.');
+    const errors: Record<string, string> = {};
+
+    if (!guestName.trim()) {
+      errors.guestName = 'Booking Name is required.';
+    }
+    const govErr = validateGovIdNumber(govIdType, govIdNumber);
+    if (govErr) {
+      errors.govIdNumber = govErr;
+    }
+    const waErr = validatePhoneField('WhatsApp Number', contactNumber);
+    if (waErr) {
+      errors.whatsappNumber = waErr;
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'Please enter a valid Email ID.';
+    }
+    if (!checkInDate || !checkOutDate) {
+      errors.dates = 'Please select both Check-in and Check-out dates.';
+    } else if (checkOutDate < checkInDate) {
+      errors.dates = 'Check-out date cannot be earlier than Check-in date.';
+    }
+
     const adults = parseInt(adultsCount, 10);
     const children = parseInt(childrenCount || '0', 10);
-    if (isNaN(adults) || adults < 1)
-      return setError('Number of Adults must be at least 1.');
-    if (isNaN(children) || children < 0)
-      return setError('Number of Children cannot be negative.');
-    if (!roomCategory.trim()) return setError('Please select a Room Category.');
-    if (!foodPreference) return setError('Please select a Food Preference (Veg or Non-Veg).');
-    if (!paymentMode) return setError('Please select Mode of Payment (Cash or UPI).');
-    if (!emergencyContact.trim() || emergencyContact.replace(/\D/g, '').length < 10)
-      return setError('Please enter a valid Emergency Contact Number.');
-    if (!termsAccepted)
-      return setError('You must read and accept the Buddha Village Terms & Conditions.');
+    if (isNaN(adults) || adults < 1) {
+      errors.pax = 'Number of Adults must be at least 1.';
+    } else if (isNaN(children) || children < 0) {
+      errors.pax = 'Number of Children cannot be negative.';
+    }
+
+    if (!roomCategory.trim()) {
+      errors.roomCategory = 'Please select a Room Category.';
+    }
+    if (!foodPreference) {
+      errors.foodPreference = 'Please select a Food Preference (Veg, Non-Veg, or Both).';
+    }
+    if (!paymentMode) {
+      errors.paymentMode = 'Please select Mode of Payment (Cash or UPI).';
+    }
+
+    const ecErr = validatePhoneField('Emergency Contact Number', emergencyContact);
+    if (ecErr) {
+      errors.emergencyContact = ecErr;
+    }
+    if (!termsAccepted) {
+      errors.terms = 'You must read and accept the Buddha Village Terms & Conditions.';
+    }
 
     let signatureData = '';
     if (mode === 'edit' && keepExistingSig && initialBooking?.guest_signature_data) {
       signatureData = initialBooking.guest_signature_data;
+    } else if (!sigCanvasRef.current || sigCanvasRef.current.isEmpty()) {
+      errors.signature = 'Please draw your digital signature in the box above.';
     } else {
-      if (!sigCanvasRef.current || sigCanvasRef.current.isEmpty()) {
-        return setError('Please draw your digital signature before submitting.');
-      }
       signatureData = sigCanvasRef.current.getTrimmedCanvas().toDataURL('image/png');
     }
 
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      scrollToFirstInvalidField(errors);
+      return;
+    }
+
+    setFieldErrors({});
     const payload: GuestBookingPayload = {
       booking_type: 'stay_only',
       guest_name: guestName.trim(),
       gov_id_type: govIdType,
-      gov_id_number: govIdNumber.trim(),
+      gov_id_number: govIdNumber.trim().toUpperCase(),
       gov_id_image: govIdImage || undefined,
       contact_number: contactNumber.trim(),
       email: email.trim(),
@@ -148,14 +229,15 @@ export default function StayOnlyForm({
       children_count: children,
       room_category: roomCategory,
       room_names: roomNames,
-      food_preference: foodPreference,
+      food_preference: foodPreference as FoodPreferenceOption,
       special_requests: specialRequests.trim(),
-      payment_mode: paymentMode,
+      payment_mode: paymentMode as 'Cash' | 'UPI',
       emergency_contact_number: emergencyContact.trim(),
       terms_accepted: true,
       tc_version: TC_VERSION,
       form_version: 'form2-stay-only-v1.0',
       guest_signature_data: signatureData,
+      guest_portal_origin: typeof window !== 'undefined' ? window.location.origin : undefined,
     };
 
     setIsSubmitting(true);
@@ -198,7 +280,8 @@ export default function StayOnlyForm({
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+      setSubmitError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
@@ -218,10 +301,23 @@ export default function StayOnlyForm({
     );
   }
 
-  const labelClass =
-    'block text-xs font-semibold text-foreground uppercase tracking-wider mb-2';
-  const inputClass =
-    'w-full px-4 py-3.5 bg-background-alt border border-surface rounded-xl text-foreground placeholder:text-foreground-muted/45 focus:outline-none focus:border-gold transition-colors text-sm';
+  const labelClass = 'block text-xs font-semibold text-foreground uppercase tracking-wider mb-2';
+  const inputClass = (hasErr?: boolean) =>
+    `w-full px-4 py-3.5 bg-background-alt border rounded-xl text-foreground placeholder:text-foreground-muted/45 focus:outline-none transition-colors text-sm ${
+      hasErr ? 'border-red-500 focus:border-red-400' : 'border-surface focus:border-gold'
+    }`;
+  const fieldBlockClass = (hasErr?: boolean) =>
+    hasErr
+      ? 'rounded-2xl p-4 -mx-4 border border-red-500/80 bg-red-500/[0.05] transition-all'
+      : 'transition-all';
+  const renderFieldError = (msg?: string) =>
+    msg ? (
+      <p className="mt-2 text-xs font-medium text-red-400 flex items-center gap-1.5">
+        <span>⚠</span> {msg}
+      </p>
+    ) : null;
+
+  const currentIdRule = GOV_ID_RULES[govIdType] ?? GOV_ID_RULES['Aadhaar Card'];
 
   return (
     <main className="min-h-screen py-6 sm:py-10 px-4">
@@ -262,127 +358,184 @@ export default function StayOnlyForm({
             </p>
           </div>
 
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl mb-6 text-sm">
-              {error}
+          {submitError && (
+            <div className="bg-red-500/10 border border-red-500/40 text-red-400 p-4 rounded-2xl mb-6 text-sm">
+              {submitError}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-7" noValidate>
             {/* 1. Booking Name & Government ID Details */}
-            <div className="space-y-4">
+            <div
+              id="field-guestName"
+              className={fieldBlockClass(
+                Boolean(fieldErrors.guestName || fieldErrors.govIdNumber),
+              )}
+            >
               <label className={labelClass}>
                 1. Booking Name &amp; Government ID Details <span className="text-gold">*</span>
               </label>
-              <input
-                type="text"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                placeholder="Full Booking Name (e.g., Arjun Mehta)"
-                autoComplete="name"
-                className={inputClass}
-                required
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select
-                  value={govIdType}
-                  onChange={(e) => setGovIdType(e.target.value)}
-                  className={inputClass}
-                >
-                  {GOV_ID_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={govIdNumber}
-                  onChange={(e) => setGovIdNumber(e.target.value)}
-                  placeholder="Government ID Number *"
-                  className={inputClass}
-                  required
-                />
-              </div>
-              <div className="flex items-center justify-between flex-wrap gap-3 p-3.5 rounded-xl border border-dashed border-surface-hover bg-surface/25">
-                <span className="text-xs text-foreground-muted">
-                  {govIdImage ? (
-                    <span className="text-emerald-400 font-medium">✓ Government ID Photo Attached</span>
-                  ) : (
-                    'Optional: Attach photo of Government ID (max 5 MB)'
-                  )}
-                </span>
-                <label className="cursor-pointer bg-background-alt hover:bg-surface border border-surface px-4 py-2 rounded-xl text-xs font-medium text-foreground transition-colors">
-                  📷 {govIdImage ? 'Replace Photo' : 'Upload ID Photo'}
+              <div className="space-y-3">
+                <div>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleIdImageUpload}
-                    className="hidden"
+                    type="text"
+                    value={guestName}
+                    onChange={(e) => {
+                      setGuestName(e.target.value);
+                      clearFieldError('guestName');
+                    }}
+                    placeholder="Full Booking Name (e.g., Arjun Mehta) *"
+                    autoComplete="name"
+                    className={inputClass(Boolean(fieldErrors.guestName))}
                   />
-                </label>
+                  {renderFieldError(fieldErrors.guestName)}
+                </div>
+
+                <div id="field-govIdNumber" className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={govIdType}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        setGovIdType(nextType);
+                        setGovIdNumber((curr) => sanitizeGovIdInput(nextType, curr));
+                        clearFieldError('govIdNumber');
+                      }}
+                      className={inputClass(false)}
+                    >
+                      {GOV_ID_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      inputMode={currentIdRule.inputMode}
+                      maxLength={currentIdRule.maxLength}
+                      value={govIdNumber}
+                      onChange={(e) => {
+                        setGovIdNumber(sanitizeGovIdInput(govIdType, e.target.value));
+                        clearFieldError('govIdNumber');
+                      }}
+                      placeholder={`${currentIdRule.placeholder} *`}
+                      className={inputClass(Boolean(fieldErrors.govIdNumber))}
+                    />
+                  </div>
+                  <p className="text-[11px] text-foreground-muted">{currentIdRule.hint}</p>
+                  {renderFieldError(fieldErrors.govIdNumber)}
+                </div>
+
+                <div className="flex items-center justify-between flex-wrap gap-3 p-3.5 rounded-xl border border-dashed border-surface-hover bg-surface/25">
+                  <span className="text-xs text-foreground-muted">
+                    {govIdImage ? (
+                      <span className="text-emerald-400 font-medium">
+                        ✓ Government ID Photo Attached
+                      </span>
+                    ) : (
+                      'Optional: Attach photo of Government ID (max 5 MB)'
+                    )}
+                  </span>
+                  <label className="cursor-pointer bg-background-alt hover:bg-surface border border-surface px-4 py-2 rounded-xl text-xs font-medium text-foreground transition-colors">
+                    📷 {govIdImage ? 'Replace Photo' : 'Upload ID Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleIdImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
 
-            {/* 2. Contact Details & Email ID */}
-            <div>
+            {/* 2. Contact Details (WhatsApp Number & Email ID) */}
+            <div
+              id="field-whatsappNumber"
+              className={fieldBlockClass(
+                Boolean(fieldErrors.whatsappNumber || fieldErrors.email),
+              )}
+            >
               <label className={labelClass}>
-                2. Contact Details &amp; Email ID <span className="text-gold">*</span>
+                2. Contact Details (WhatsApp Number &amp; Email ID){' '}
+                <span className="text-gold">*</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="tel"
-                  value={contactNumber}
-                  onChange={(e) => setContactNumber(e.target.value)}
-                  placeholder="Mobile / Contact Number (e.g. +91 9876543210)"
-                  autoComplete="tel"
-                  className={inputClass}
-                  required
-                />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email Address (e.g. guest@example.com)"
-                  autoComplete="email"
-                  className={inputClass}
-                  required
-                />
+                <div>
+                  <span className="block text-[11px] text-foreground-muted mb-1">
+                    WhatsApp Number *
+                  </span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={contactNumber}
+                    onChange={(e) => {
+                      setContactNumber(e.target.value);
+                      clearFieldError('whatsappNumber');
+                    }}
+                    placeholder="e.g. 9876543210 or +91 9876543210"
+                    autoComplete="tel"
+                    className={inputClass(Boolean(fieldErrors.whatsappNumber))}
+                  />
+                  {renderFieldError(fieldErrors.whatsappNumber)}
+                </div>
+                <div id="field-email">
+                  <span className="block text-[11px] text-foreground-muted mb-1">Email ID *</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError('email');
+                    }}
+                    placeholder="e.g. guest@example.com"
+                    autoComplete="email"
+                    className={inputClass(Boolean(fieldErrors.email))}
+                  />
+                  {renderFieldError(fieldErrors.email)}
+                </div>
               </div>
             </div>
 
             {/* 3. Date of Check-in / Check-out */}
-            <div>
+            <div id="field-dates" className={fieldBlockClass(Boolean(fieldErrors.dates))}>
               <label className={labelClass}>
                 3. Date of Check-in / Check-out <span className="text-gold">*</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="block text-[11px] text-foreground-muted mb-1">Check-in Date</span>
-                  <input
-                    type="date"
+                  <span className="block text-[11px] text-foreground-muted mb-1">
+                    Check-in Date *
+                  </span>
+                  <DatePickerInput
                     value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
-                    className={inputClass}
-                    required
+                    hasError={Boolean(fieldErrors.dates)}
+                    onChange={(v) => {
+                      setCheckInDate(v);
+                      clearFieldError('dates');
+                    }}
                   />
                 </div>
                 <div>
-                  <span className="block text-[11px] text-foreground-muted mb-1">Check-out Date</span>
-                  <input
-                    type="date"
+                  <span className="block text-[11px] text-foreground-muted mb-1">
+                    Check-out Date *
+                  </span>
+                  <DatePickerInput
                     value={checkOutDate}
                     min={checkInDate || undefined}
-                    onChange={(e) => setCheckOutDate(e.target.value)}
-                    className={inputClass}
-                    required
+                    hasError={Boolean(fieldErrors.dates)}
+                    onChange={(v) => {
+                      setCheckOutDate(v);
+                      clearFieldError('dates');
+                    }}
                   />
                 </div>
               </div>
+              {renderFieldError(fieldErrors.dates)}
             </div>
 
             {/* 4. Number of Pax (Adults / Children) */}
-            <div>
+            <div id="field-pax" className={fieldBlockClass(Boolean(fieldErrors.pax))}>
               <label className={labelClass}>
                 4. Number of Pax (Adults / Children) <span className="text-gold">*</span>
               </label>
@@ -394,9 +547,11 @@ export default function StayOnlyForm({
                     min={1}
                     max={100}
                     value={adultsCount}
-                    onChange={(e) => setAdultsCount(e.target.value)}
-                    className={inputClass}
-                    required
+                    onChange={(e) => {
+                      setAdultsCount(e.target.value);
+                      clearFieldError('pax');
+                    }}
+                    className={inputClass(Boolean(fieldErrors.pax))}
                   />
                 </div>
                 <div>
@@ -406,16 +561,22 @@ export default function StayOnlyForm({
                     min={0}
                     max={100}
                     value={childrenCount}
-                    onChange={(e) => setChildrenCount(e.target.value)}
-                    className={inputClass}
-                    required
+                    onChange={(e) => {
+                      setChildrenCount(e.target.value);
+                      clearFieldError('pax');
+                    }}
+                    className={inputClass(Boolean(fieldErrors.pax))}
                   />
                 </div>
               </div>
+              {renderFieldError(fieldErrors.pax)}
             </div>
 
             {/* 5. Room Category */}
-            <div>
+            <div
+              id="field-roomCategory"
+              className={fieldBlockClass(Boolean(fieldErrors.roomCategory))}
+            >
               <label className={labelClass}>
                 5. Room Category <span className="text-gold">*</span>
               </label>
@@ -425,63 +586,80 @@ export default function StayOnlyForm({
                 onChange={(cat, rooms) => {
                   setRoomCategory(cat);
                   setRoomNames(rooms);
+                  if (cat) clearFieldError('roomCategory');
                 }}
               />
+              {renderFieldError(fieldErrors.roomCategory)}
             </div>
 
-            {/* 6. Food Preference – Veg / Non-Veg */}
-            <div>
+            {/* 6. Food Preference – Veg / Non-Veg / Both */}
+            <div
+              id="field-foodPreference"
+              className={fieldBlockClass(Boolean(fieldErrors.foodPreference))}
+            >
               <label className={labelClass}>
-                6. Food Preference – Veg / Non-Veg <span className="text-gold">*</span>
+                6. Food Preference – Veg / Non-Veg / Both <span className="text-gold">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                {(['Veg', 'Non-Veg'] as const).map((pref) => {
+              <div className="grid grid-cols-3 gap-3">
+                {FOOD_PREFERENCES.map((pref) => {
                   const active = foodPreference === pref;
                   return (
                     <button
                       key={pref}
                       type="button"
-                      onClick={() => setFoodPreference(pref)}
-                      className={`py-3.5 px-4 rounded-xl border-2 text-sm font-medium flex items-center justify-center gap-2.5 transition-all ${
+                      onClick={() => {
+                        setFoodPreference(pref);
+                        clearFieldError('foodPreference');
+                      }}
+                      className={`py-3.5 px-3 rounded-xl border-2 text-sm font-medium flex items-center justify-center gap-2 transition-all ${
                         active
                           ? 'border-gold bg-gold/10 text-foreground'
-                          : 'border-surface bg-background-alt text-foreground-muted hover:text-foreground'
+                          : fieldErrors.foodPreference
+                            ? 'border-red-500/70 bg-background-alt text-foreground-muted hover:text-foreground'
+                            : 'border-surface bg-background-alt text-foreground-muted hover:text-foreground'
                       }`}
                     >
-                      <span
-                        className={`w-3 h-3 rounded-sm border flex items-center justify-center ${
-                          pref === 'Veg' ? 'border-emerald-500' : 'border-red-500'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            pref === 'Veg' ? 'bg-emerald-500' : 'bg-red-500'
-                          }`}
-                        />
-                      </span>
-                      {pref}
+                      {pref === 'Veg' && (
+                        <span className="w-3 h-3 rounded-sm border border-emerald-500 flex items-center justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        </span>
+                      )}
+                      {pref === 'Non-Veg' && (
+                        <span className="w-3 h-3 rounded-sm border border-red-500 flex items-center justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                        </span>
+                      )}
+                      {pref === 'Both' && (
+                        <span className="flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                        </span>
+                      )}
+                      <span>{pref}</span>
                     </button>
                   );
                 })}
               </div>
+              {renderFieldError(fieldErrors.foodPreference)}
             </div>
 
             {/* 7. Special Request / Attention (if any) */}
             <div>
-              <label className={labelClass}>
-                7. Special Request / Attention (if any)
-              </label>
+              <label className={labelClass}>7. Special Request / Attention (if any)</label>
               <textarea
                 rows={3}
                 value={specialRequests}
                 onChange={(e) => setSpecialRequests(e.target.value)}
                 placeholder="Dietary restrictions, allergies, arrival time notes, or any special requests (optional)"
-                className={inputClass}
+                className={inputClass(false)}
               />
             </div>
 
             {/* 8. Mode of Payment – Cash / UPI */}
-            <div>
+            <div
+              id="field-paymentMode"
+              className={fieldBlockClass(Boolean(fieldErrors.paymentMode))}
+            >
               <label className={labelClass}>
                 8. Mode of Payment – Cash / UPI <span className="text-gold">*</span>
               </label>
@@ -492,11 +670,16 @@ export default function StayOnlyForm({
                     <button
                       key={modeOpt}
                       type="button"
-                      onClick={() => setPaymentMode(modeOpt)}
+                      onClick={() => {
+                        setPaymentMode(modeOpt);
+                        clearFieldError('paymentMode');
+                      }}
                       className={`py-3.5 px-4 rounded-xl border-2 text-sm font-medium transition-all ${
                         active
                           ? 'border-gold bg-gold/10 text-foreground'
-                          : 'border-surface bg-background-alt text-foreground-muted hover:text-foreground'
+                          : fieldErrors.paymentMode
+                            ? 'border-red-500/70 bg-background-alt text-foreground-muted hover:text-foreground'
+                            : 'border-surface bg-background-alt text-foreground-muted hover:text-foreground'
                       }`}
                     >
                       {modeOpt}
@@ -504,42 +687,55 @@ export default function StayOnlyForm({
                   );
                 })}
               </div>
+              {renderFieldError(fieldErrors.paymentMode)}
             </div>
 
             {/* 9. Emergency Contact Number */}
-            <div>
+            <div
+              id="field-emergencyContact"
+              className={fieldBlockClass(Boolean(fieldErrors.emergencyContact))}
+            >
               <label className={labelClass}>
                 9. Emergency Contact Number <span className="text-gold">*</span>
               </label>
               <input
                 type="tel"
+                inputMode="tel"
                 value={emergencyContact}
-                onChange={(e) => setEmergencyContact(e.target.value)}
-                placeholder="Emergency Contact Phone Number (e.g. +91 9876543211)"
-                className={inputClass}
-                required
+                onChange={(e) => {
+                  setEmergencyContact(e.target.value);
+                  clearFieldError('emergencyContact');
+                }}
+                placeholder="Emergency Contact Phone Number (e.g. 9876543211)"
+                className={inputClass(Boolean(fieldErrors.emergencyContact))}
               />
+              {renderFieldError(fieldErrors.emergencyContact)}
             </div>
 
             {/* Attached Mandatory Terms & Conditions + Digital Signature */}
             <TermsAndSignatureSection
               termsAccepted={termsAccepted}
-              onTermsAcceptedChange={setTermsAccepted}
+              onTermsAcceptedChange={(checked) => {
+                setTermsAccepted(checked);
+                if (checked) clearFieldError('terms');
+              }}
               sigCanvasRef={sigCanvasRef}
-              existingSignature={mode === 'edit' ? initialBooking?.guest_signature_data : undefined}
+              onSignatureBegin={() => clearFieldError('signature')}
+              existingSignature={
+                mode === 'edit' ? initialBooking?.guest_signature_data : undefined
+              }
               keepExistingSignature={keepExistingSig}
               onToggleKeepExistingSignature={
                 mode === 'edit' && initialBooking?.guest_signature_data
-                  ? setKeepExistingSig
+                  ? (keep) => {
+                      setKeepExistingSig(keep);
+                      clearFieldError('signature');
+                    }
                   : undefined
               }
+              termsError={fieldErrors.terms}
+              signatureError={fieldErrors.signature}
             />
-
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm">
-                {error}
-              </div>
-            )}
 
             <button
               type="submit"

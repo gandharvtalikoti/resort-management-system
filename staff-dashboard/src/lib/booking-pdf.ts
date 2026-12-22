@@ -224,7 +224,7 @@ export async function buildBookingPDF(booking: GuestBookingSubmission): Promise<
   drawSectionHeader('1. Guest & Contact Information');
   drawFieldGrid([
     ['Booking Ref', booking.booking_ref, 'Booking Type', bookingTypeLabel],
-    ['Guest Name', booking.guest_name, 'Contact No.', booking.contact_number],
+    ['Guest Name', booking.guest_name, 'WhatsApp No.', booking.contact_number],
     ['Email ID', booking.email, 'Emergency No.', booking.emergency_contact_number],
     [
       'Gov ID Type',

@@ -361,6 +361,15 @@ func (s *Store) SaveGuestBooking(booking *models.GuestBookingSubmission) error {
 	return database.DB.Save(booking).Error
 }
 
+func (s *Store) UpdateGuestBookingEditToken(bookingID, rawToken, tokenHash string) error {
+	return database.DB.Model(&models.GuestBookingSubmission{}).
+		Where("id = ?", bookingID).
+		Updates(map[string]interface{}{
+			"edit_token":      rawToken,
+			"edit_token_hash": tokenHash,
+		}).Error
+}
+
 // UpdateGuestBookingStaffSignature updates ONLY the staff declaration & signature fields,
 // strictly preserving all original guest-submitted fields untouched.
 func (s *Store) UpdateGuestBookingStaffSignature(
