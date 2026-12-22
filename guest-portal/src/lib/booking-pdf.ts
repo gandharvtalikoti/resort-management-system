@@ -15,28 +15,47 @@ async function loadLogoWithAspectRatio(url: string): Promise<LoadedLogo | null> 
     const res = await fetch(url);
     if (!res.ok) return null;
     const blob = await res.blob();
-    const dataUrl: string | null = await new Promise((resolve) => {
+    const rawDataUrl: string | null = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onloadend = () => resolve((reader.result as string) || null);
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
-    if (!dataUrl) return null;
+    if (!rawDataUrl) return null;
 
-    const aspectRatio: number = await new Promise((resolve) => {
+    // Downscale the 6276x3172 master PNG onto an offscreen canvas (~800px wide = ~467 DPI at 43.5mm)
+    // so the generated PDF stays ~60 KB instead of ~80 MB uncompressed RGBA.
+    return await new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          resolve(img.naturalWidth / img.naturalHeight);
-        } else {
-          resolve(6276 / 3172);
+        const nw = img.naturalWidth || 6276;
+        const nh = img.naturalHeight || 3172;
+        const aspectRatio = nw / nh;
+        const targetW = Math.min(nw, 800);
+        const targetH = Math.max(1, Math.round(targetW / aspectRatio));
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            resolve({
+              dataUrl: canvas.toDataURL('image/png'),
+              aspectRatio,
+            });
+            return;
+          }
+        } catch {
+          // fall back to rawDataUrl if canvas fails
         }
+        resolve({ dataUrl: rawDataUrl, aspectRatio });
       };
-      img.onerror = () => resolve(6276 / 3172);
-      img.src = dataUrl;
+      img.onerror = () => resolve({ dataUrl: rawDataUrl, aspectRatio: 6276 / 3172 });
+      img.src = rawDataUrl;
     });
-
-    return { dataUrl, aspectRatio };
   } catch {
     return null;
   }
@@ -60,6 +79,7 @@ export async function buildGuestBookingPDF(booking: GuestBookingRecord): Promise
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
+    compress: true,
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -88,7 +108,16 @@ export async function buildGuestBookingPDF(booking: GuestBookingRecord): Promise
       const logoHeightMm = 22;
       const logoWidthMm = logoHeightMm * loadedLogo.aspectRatio;
       const logoY = (bannerHeight - logoHeightMm) / 2;
-      doc.addImage(loadedLogo.dataUrl, 'PNG', margin, logoY, logoWidthMm, logoHeightMm);
+      doc.addImage(
+        loadedLogo.dataUrl,
+        'PNG',
+        margin,
+        logoY,
+        logoWidthMm,
+        logoHeightMm,
+        undefined,
+        'FAST',
+      );
     } catch {
       // continue without logo if decoding fails
     }
@@ -303,7 +332,16 @@ export async function buildGuestBookingPDF(booking: GuestBookingRecord): Promise
     try {
       doc.setFillColor(255, 255, 255);
       doc.rect(leftX + 4, y + 16, boxWidth - 8, 20, 'F');
-      doc.addImage(booking.guest_signature_data, 'PNG', leftX + 6, y + 17, boxWidth - 12, 18);
+      doc.addImage(
+        booking.guest_signature_data,
+        'PNG',
+        leftX + 6,
+        y + 17,
+        boxWidth - 12,
+        18,
+        undefined,
+        'FAST',
+      );
     } catch {
       doc.text('[Guest Signature Recorded]', leftX + 4, y + 26);
     }
