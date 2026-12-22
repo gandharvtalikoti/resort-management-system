@@ -89,6 +89,19 @@ func (e *EmailService) SendBookingPDFEmail(
 	}
 	paxLine := fmt.Sprintf("%d Adult(s), %d Child(ren)", booking.AdultsCount, booking.ChildrenCount)
 
+	eventPlainLines := ""
+	eventHTMLRows := ""
+	if booking.EventTitle != "" {
+		eventPlainLines += fmt.Sprintf("• Festive / Event Campaign: %s\n", booking.EventTitle)
+		eventHTMLRows += fmt.Sprintf(`<tr><td style="padding:5px 0; color:#FFCB2B;">Special Event</td><td style="padding:5px 0; text-align:right; color:#FFCB2B; font-weight:600;">%s</td></tr>`, html.EscapeString(booking.EventTitle))
+	}
+	for _, ans := range booking.EventAnswers {
+		if strings.TrimSpace(ans.Answer) != "" {
+			eventPlainLines += fmt.Sprintf("• %s: %s\n", ans.Label, ans.Answer)
+			eventHTMLRows += fmt.Sprintf(`<tr><td style="padding:5px 0; color:#9E9E9E;">%s</td><td style="padding:5px 0; text-align:right;">%s</td></tr>`, html.EscapeString(ans.Label), html.EscapeString(ans.Answer))
+		}
+	}
+
 	var subject, statusLinePlain, statusLineHTML string
 	switch kind {
 	case "staff_confirmed":
@@ -136,7 +149,7 @@ Thank you for choosing Buddha Village Resort, Chikaballapur. We are delighted to
 • Room Category: %s
 • Guests: %s
 • Food Preference: %s
-%s
+%s%s
 Please find your Buddha Village booking PDF attached to this email for your records.
 
 If you need any assistance before your arrival, please feel free to reply to this email or reach out to us on WhatsApp.
@@ -155,6 +168,7 @@ Love · Live · Live
 		roomsLine,
 		paxLine,
 		booking.FoodPreference,
+		eventPlainLines,
 		editPlain,
 	)
 
@@ -181,6 +195,7 @@ Love · Live · Live
           <tr><td style="padding:5px 0; color:#9E9E9E;">Room Category</td><td style="padding:5px 0; text-align:right;">%s</td></tr>
           <tr><td style="padding:5px 0; color:#9E9E9E;">Guests</td><td style="padding:5px 0; text-align:right;">%s</td></tr>
           <tr><td style="padding:5px 0; color:#9E9E9E;">Food Preference</td><td style="padding:5px 0; text-align:right;">%s</td></tr>
+          %s
         </table>
       </div>
 
@@ -211,6 +226,7 @@ Love · Live · Live
 		html.EscapeString(roomsLine),
 		html.EscapeString(paxLine),
 		html.EscapeString(booking.FoodPreference),
+		eventHTMLRows,
 		editHTML,
 	)
 

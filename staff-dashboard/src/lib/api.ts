@@ -187,6 +187,37 @@ export async function getLiveBill(roomId: string): Promise<any> {
 
 // --- Guest Booking Submissions (Form 1 & Form 2) ---
 
+export interface CustomEventField {
+  id: string;
+  label: string;
+  field_type: 'radio' | 'select' | 'yes_no' | 'text' | 'number';
+  options?: string[];
+  placeholder?: string;
+  required: boolean;
+}
+
+export interface CustomFieldAnswer {
+  field_id: string;
+  label: string;
+  answer: string;
+}
+
+export interface EventCampaign {
+  id: string;
+  resort_id: string;
+  title: string;
+  badge_text: string;
+  subtitle: string;
+  start_date: string;
+  end_date: string;
+  target_forms: 'both' | 'stay_celebration' | 'stay_only';
+  trigger_mode: 'portal_dates' | 'stay_dates';
+  is_active: boolean;
+  custom_fields: CustomEventField[];
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface GuestBookingSubmission {
   id: string;
   resort_id: string;
@@ -194,6 +225,9 @@ export interface GuestBookingSubmission {
   booking_type: 'stay_celebration' | 'stay_only';
   edit_token?: string;
   guest_portal_origin?: string;
+  event_id?: string;
+  event_title?: string;
+  event_answers?: CustomFieldAnswer[];
   guest_name: string;
   gov_id_type: string;
   gov_id_number: string;
@@ -331,4 +365,48 @@ export async function sendStaffBookingPdfEmail(
       }),
     },
   );
+}
+
+// --- Seasonal Event & Dynamic Form Calendar ---
+
+export type EventCampaignPayload = Omit<EventCampaign, 'id' | 'resort_id' | 'created_at' | 'updated_at'>;
+
+export async function getEventCampaigns(): Promise<{
+  today_ist: string;
+  events: EventCampaign[];
+}> {
+  return apiFetch<{ today_ist: string; events: EventCampaign[] }>('/events');
+}
+
+export async function createEventCampaign(payload: EventCampaignPayload): Promise<EventCampaign> {
+  return apiFetch<EventCampaign>('/events', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateEventCampaign(
+  eventId: string,
+  payload: EventCampaignPayload,
+): Promise<EventCampaign> {
+  return apiFetch<EventCampaign>(`/events/${encodeURIComponent(eventId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleEventCampaignActive(
+  eventId: string,
+  isActive: boolean,
+): Promise<EventCampaign> {
+  return apiFetch<EventCampaign>(`/events/${encodeURIComponent(eventId)}/toggle`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: isActive }),
+  });
+}
+
+export async function deleteEventCampaign(eventId: string): Promise<{ deleted: boolean }> {
+  return apiFetch<{ deleted: boolean }>(`/events/${encodeURIComponent(eventId)}`, {
+    method: 'DELETE',
+  });
 }

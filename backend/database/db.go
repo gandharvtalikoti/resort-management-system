@@ -38,6 +38,7 @@ func ConnectDB() {
 		&models.RoomSession{},
 		&models.GuestBill{},
 		&models.GuestBookingSubmission{},
+		&models.EventCampaign{},
 	)
 	if err != nil {
 		log.Fatalf("Failed to auto migrate database schemas: %v", err)
@@ -50,6 +51,61 @@ func ConnectDB() {
 
 	seedDefaultAdmin()
 	SeedMenu()
+	seedDefaultFestiveEvent()
+}
+
+func seedDefaultFestiveEvent() {
+	var count int64
+	DB.Unscoped().Model(&models.EventCampaign{}).Count(&count)
+	if count > 0 {
+		return
+	}
+
+	campaign := models.EventCampaign{
+		ID:          uuid.New().String(),
+		ResortID:    "buddha-village",
+		Title:       "Christmas Eve & New Year's Eve",
+		BadgeText:   "✨ Festive Season Special",
+		Subtitle:    "Celebrate Christmas Eve & New Year's Eve amidst serene lakeside luxury at Buddha Village.",
+		StartDate:   "2026-12-22",
+		EndDate:     "2027-01-02",
+		TargetForms: "both",
+		TriggerMode: "portal_dates",
+		IsActive:    true,
+		CustomFields: []models.CustomEventField{
+			{
+				ID:        "festive_evening",
+				Label:     "Festive Occasion / Evening",
+				FieldType: "radio",
+				Options: []string{
+					"Christmas Eve",
+					"New Year's Eve",
+					"Both (Christmas & New Year's Eve)",
+					"Regular Festive Stay",
+				},
+				Required: true,
+			},
+			{
+				ID:        "festive_dinner_bonfire",
+				Label:     "Joining Special Festive Dinner & Bonfire?",
+				FieldType: "yes_no",
+				Required:  true,
+			},
+			{
+				ID:          "festive_notes",
+				Label:       "Festive Celebration Preferences (if any)",
+				FieldType:   "text",
+				Placeholder: "e.g., Couple / Family seating, midnight celebration request, etc.",
+				Required:    false,
+			},
+		},
+	}
+
+	if err := DB.Create(&campaign).Error; err != nil {
+		log.Printf("Failed seeding initial festive event campaign: %v", err)
+		return
+	}
+	log.Println("Seeded default Christmas Eve & New Year's Eve campaign.")
 }
 
 func seedDefaultAdmin() {

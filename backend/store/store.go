@@ -442,3 +442,47 @@ func (s *Store) GetSheetsSyncStats(resortID string) (synced, pending, failed int
 		Where("resort_id = ? AND sheets_sync_status = 'failed'", resortID).Count(&failed)
 	return
 }
+
+// --- Seasonal Event Campaign Operations ---
+
+func (s *Store) GetEventCampaigns(resortID string) ([]models.EventCampaign, error) {
+	var events []models.EventCampaign
+	err := database.DB.Where("resort_id = ?", resortID).Order("start_date ASC, created_at DESC").Find(&events).Error
+	return events, err
+}
+
+func (s *Store) GetActiveEventCampaigns(resortID, todayIST string) ([]models.EventCampaign, error) {
+	var events []models.EventCampaign
+	// Return active campaigns that either:
+	// 1) trigger_mode == 'portal_dates' and today falls inside [start_date, end_date], OR
+	// 2) trigger_mode == 'stay_dates' and end_date >= today (so upcoming stay dates can match dynamically)
+	err := database.DB.Where(
+		"resort_id = ? AND is_active = ? AND ((trigger_mode = 'portal_dates' AND start_date <= ? AND end_date >= ?) OR (trigger_mode = 'stay_dates' AND end_date >= ?))",
+		resortID,
+		true,
+		todayIST,
+		todayIST,
+		todayIST,
+	).Order("start_date ASC").Find(&events).Error
+	return events, err
+}
+
+func (s *Store) GetEventCampaignByID(resortID, eventID string) (*models.EventCampaign, error) {
+	var ev models.EventCampaign
+	if err := database.DB.Where("resort_id = ? AND id = ?", resortID, eventID).First(&ev).Error; err != nil {
+		return nil, err
+	}
+	return &ev, nil
+}
+
+func (s *Store) CreateEventCampaign(ev *models.EventCampaign) error {
+	return database.DB.Create(ev).Error
+}
+
+func (s *Store) SaveEventCampaign(ev *models.EventCampaign) error {
+	return database.DB.Save(ev).Error
+}
+
+func (s *Store) DeleteEventCampaign(resortID, eventID string) error {
+	return database.DB.Where("resort_id = ? AND id = ?", resortID, eventID).Delete(&models.EventCampaign{}).Error
+}

@@ -272,11 +272,27 @@ export async function buildGuestBookingPDF(booking: GuestBookingRecord): Promise
     ]);
   }
 
-  drawSectionHeader(
-    isCelebration
-      ? '4. Accepted Buddha Village Terms & Conditions'
-      : '3. Accepted Buddha Village Terms & Conditions',
-  );
+  let sectionIdx = isCelebration ? 4 : 3;
+
+  if (booking.event_title || (booking.event_answers && booking.event_answers.length > 0)) {
+    drawSectionHeader(
+      `${sectionIdx}. Seasonal Event Details${booking.event_title ? ` — ${booking.event_title}` : ''}`,
+    );
+    sectionIdx += 1;
+    const eventRows: Array<[string, string, string?, string?]> = [];
+    if (booking.event_title) {
+      eventRows.push(['Event / Season', booking.event_title]);
+    }
+    for (const ans of booking.event_answers || []) {
+      if (ans.answer) {
+        eventRows.push([ans.label, ans.answer]);
+      }
+    }
+    drawFieldGrid(eventRows);
+  }
+
+  drawSectionHeader(`${sectionIdx}. Accepted Buddha Village Terms & Conditions`);
+  sectionIdx += 1;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.6);
@@ -299,11 +315,7 @@ export async function buildGuestBookingPDF(booking: GuestBookingRecord): Promise
   y += 4;
 
   ensureSpace(68);
-  drawSectionHeader(
-    isCelebration
-      ? '5. Guest & Staff Digital Signatures'
-      : '4. Guest & Staff Digital Signatures',
-  );
+  drawSectionHeader(`${sectionIdx}. Guest & Staff Digital Signatures`);
 
   const boxWidth = (contentWidth - 6) / 2;
   const boxHeight = 52;

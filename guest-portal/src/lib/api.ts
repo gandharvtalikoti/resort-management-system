@@ -240,6 +240,35 @@ export async function joinSession(roomId: string, guestName: string): Promise<{ 
 
 export type GuestBookingType = 'stay_celebration' | 'stay_only';
 
+export interface CustomEventField {
+  id: string;
+  label: string;
+  field_type: 'radio' | 'select' | 'yes_no' | 'text' | 'number';
+  options?: string[];
+  placeholder?: string;
+  required: boolean;
+}
+
+export interface CustomFieldAnswer {
+  field_id: string;
+  label: string;
+  answer: string;
+}
+
+export interface EventCampaign {
+  id: string;
+  resort_id: string;
+  title: string;
+  badge_text: string;
+  subtitle: string;
+  start_date: string;
+  end_date: string;
+  target_forms: 'both' | 'stay_celebration' | 'stay_only';
+  trigger_mode: 'portal_dates' | 'stay_dates';
+  is_active: boolean;
+  custom_fields: CustomEventField[];
+}
+
 export interface GuestBookingPayload {
   booking_type: GuestBookingType;
   guest_name: string;
@@ -277,6 +306,11 @@ export interface GuestBookingPayload {
   form_version: string;
   guest_signature_data: string;
   guest_portal_origin?: string;
+
+  // Dynamic Seasonal Event Fields
+  event_id?: string;
+  event_title?: string;
+  event_answers?: CustomFieldAnswer[];
 }
 
 export interface GuestBookingRecord extends GuestBookingPayload {
@@ -393,4 +427,32 @@ export async function sendGuestBookingPdfEmail(
   } catch (err) {
     throw new Error(await parseApiError(err));
   }
+}
+
+export async function getActiveEvents(): Promise<{
+  today_ist: string;
+  events: EventCampaign[];
+}> {
+  return request<{ today_ist: string; events: EventCampaign[] }>(resortUrl('events/active'));
+}
+
+export function resolveMatchingEvent(
+  events: EventCampaign[],
+  formType: GuestBookingType,
+  checkInDate?: string,
+  checkOutDate?: string,
+): EventCampaign | null {
+  for (const ev of events) {
+    if (!ev.is_active) continue;
+    if (ev.target_forms !== 'both' && ev.target_forms !== formType) continue;
+    if (ev.trigger_mode === 'portal_dates') {
+      return ev;
+    }
+    if (ev.trigger_mode === 'stay_dates' && checkInDate && checkOutDate) {
+      if (checkInDate <= ev.end_date && checkOutDate >= ev.start_date) {
+        return ev;
+      }
+    }
+  }
+  return null;
 }

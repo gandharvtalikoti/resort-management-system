@@ -57,6 +57,7 @@ func main() {
 	analyticsHandler := handlers.NewAnalyticsHandler(dataStore)
 	consentHandler := handlers.NewConsentHandler(dataStore, hub)
 	guestBookingHandler := handlers.NewGuestBookingHandler(dataStore, hub, sheetsService, emailService)
+	eventHandler := handlers.NewEventHandler(dataStore)
 	wsHandler := handlers.NewWebSocketHandler(hub)
 
 	// --- API Routes ---
@@ -91,6 +92,7 @@ func main() {
 	resort.Post("/sessions/:room_id/join", consentHandler.JoinSession)
 
 	// Guest Booking Forms (Form 1 & Form 2) + Secure 24-Hour Editing (Public via unguessable token)
+	resort.Get("/events/active", eventHandler.GetActiveEvents)
 	resort.Post("/guest-bookings", guestBookingHandler.CreateGuestBooking)
 	resort.Get("/guest-bookings/edit/:token", guestBookingHandler.GetGuestBookingForEdit)
 	resort.Put("/guest-bookings/edit/:token", guestBookingHandler.UpdateGuestBookingByToken)
@@ -122,6 +124,14 @@ func main() {
 	protectedResort.Post("/guest-bookings/:booking_id/staff-sign", guestBookingHandler.StaffSignGuestBooking)
 	protectedResort.Post("/guest-bookings/:booking_id/retry-sync", guestBookingHandler.RetrySheetsSync)
 	protectedResort.Post("/guest-bookings/:booking_id/send-email", guestBookingHandler.StaffSendBookingPDFEmail)
+
+	// Seasonal Event & Dynamic Form Calendar (Staff Read / Admin Write)
+	protectedResort.Get("/events", eventHandler.GetAllEvents)
+	adminResort := protectedResort.Group("", middleware.RequireRole("ADMIN"))
+	adminResort.Post("/events", eventHandler.CreateEvent)
+	adminResort.Put("/events/:event_id", eventHandler.UpdateEvent)
+	adminResort.Patch("/events/:event_id/toggle", eventHandler.ToggleEventActive)
+	adminResort.Delete("/events/:event_id", eventHandler.DeleteEvent)
 
 	// --- WebSocket Route ---
 

@@ -3,6 +3,8 @@ package models
 import (
 	"encoding/json"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // --- Auth Models ---
@@ -187,6 +189,40 @@ type GuestBill struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// --- Seasonal Event & Dynamic Form Models ---
+
+type CustomEventField struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	FieldType   string   `json:"field_type"` // "radio" | "select" | "yes_no" | "text" | "number"
+	Options     []string `json:"options,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Required    bool     `json:"required"`
+}
+
+type CustomFieldAnswer struct {
+	FieldID string `json:"field_id"`
+	Label   string `json:"label"`
+	Answer  string `json:"answer"`
+}
+
+type EventCampaign struct {
+	ID           string             `json:"id" gorm:"primaryKey"`
+	ResortID     string             `json:"resort_id" gorm:"index"`
+	Title        string             `json:"title"`
+	BadgeText    string             `json:"badge_text"`
+	Subtitle     string             `json:"subtitle" gorm:"type:text"`
+	StartDate    string             `json:"start_date"`   // YYYY-MM-DD
+	EndDate      string             `json:"end_date"`     // YYYY-MM-DD
+	TargetForms  string             `json:"target_forms"` // "both" | "stay_celebration" | "stay_only"
+	TriggerMode  string             `json:"trigger_mode"` // "portal_dates" | "stay_dates"
+	IsActive     bool               `json:"is_active" gorm:"default:true"`
+	CustomFields []CustomEventField `json:"custom_fields" gorm:"serializer:json;type:text"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	DeletedAt    gorm.DeletedAt     `json:"-" gorm:"index"`
+}
+
 // --- Guest Booking Submission Models (Form 1 & Form 2) ---
 
 type GuestBookingSubmission struct {
@@ -197,6 +233,11 @@ type GuestBookingSubmission struct {
 	EditTokenHash     string `json:"-" gorm:"uniqueIndex;not null"`
 	EditToken         string `json:"edit_token,omitempty"`
 	GuestPortalOrigin string `json:"guest_portal_origin,omitempty"`
+
+	// Dynamic Seasonal Event Fields (if submitted during an active event campaign)
+	EventID      string              `json:"event_id,omitempty" gorm:"index"`
+	EventTitle   string              `json:"event_title,omitempty"`
+	EventAnswers []CustomFieldAnswer `json:"event_answers,omitempty" gorm:"serializer:json;type:text"`
 
 	// Shared Fields (Form 1 & Form 2)
 	GuestName              string   `json:"guest_name"`
@@ -291,11 +332,14 @@ type GuestBookingPayload struct {
 	MobilePhotoVideo    string  `json:"mobile_photo_video,omitempty"`
 
 	// Terms & Signature
-	TermsAccepted      bool   `json:"terms_accepted"`
-	TCVersion          string `json:"tc_version"`
-	FormVersion        string `json:"form_version"`
-	GuestSignatureData string `json:"guest_signature_data"`
-	GuestPortalOrigin  string `json:"guest_portal_origin,omitempty"`
+	TermsAccepted      bool                `json:"terms_accepted"`
+	TCVersion          string              `json:"tc_version"`
+	FormVersion        string              `json:"form_version"`
+	GuestSignatureData string              `json:"guest_signature_data"`
+	GuestPortalOrigin  string              `json:"guest_portal_origin,omitempty"`
+	EventID            string              `json:"event_id,omitempty"`
+	EventTitle         string              `json:"event_title,omitempty"`
+	EventAnswers       []CustomFieldAnswer `json:"event_answers,omitempty"`
 }
 
 type StaffSignBookingRequest struct {

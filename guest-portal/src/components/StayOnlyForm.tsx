@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import SignatureCanvas from 'react-signature-canvas';
 import {
@@ -14,9 +14,13 @@ import {
   type FoodPreferenceOption,
 } from '@/lib/booking-constants';
 import {
+  getActiveEvents,
+  resolveMatchingEvent,
   sendGuestBookingPdfEmail,
   submitGuestBooking,
   updateGuestBookingByToken,
+  type CustomFieldAnswer,
+  type EventCampaign,
   type GuestBookingPayload,
   type GuestBookingRecord,
 } from '@/lib/api';
@@ -25,6 +29,7 @@ import RoomCategorySelector from './RoomCategorySelector';
 import TermsAndSignatureSection from './TermsAndSignatureSection';
 import BookingConfirmationView from './BookingConfirmationView';
 import DatePickerInput from './DatePickerInput';
+import DynamicEventFieldsSection, { EventBannerHeader } from './DynamicEventFieldsSection';
 
 interface StayOnlyFormProps {
   mode?: 'create' | 'edit';
@@ -92,6 +97,27 @@ export default function StayOnlyForm({
     initialBooking?.emergency_contact_number ?? '',
   );
 
+  // Dynamic Seasonal Event State
+  const [availableEvents, setAvailableEvents] = useState<EventCampaign[]>([]);
+  const [eventAnswers, setEventAnswers] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const item of initialBooking?.event_answers ?? []) {
+      map[item.field_id] = item.answer;
+    }
+    return map;
+  });
+
+  useEffect(() => {
+    getActiveEvents()
+      .then((res) => setAvailableEvents(res.events || []))
+      .catch(() => {});
+  }, []);
+
+  const activeEvent = useMemo(
+    () => resolveMatchingEvent(availableEvents, 'stay_only', checkInDate, checkOutDate),
+    [availableEvents, checkInDate, checkOutDate],
+  );
+
   // Terms & Signature
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [keepExistingSig, setKeepExistingSig] = useState(
@@ -122,8 +148,18 @@ export default function StayOnlyForm({
     });
   };
 
-  const scrollToFirstInvalidField = (errors: Record<string, string>) => {
-    const firstKey = FIELD_ORDER.find((k) => Boolean(errors[k]));
+  const scrollToFirstInvalidField = (
+    errors: Record<string, string>,
+    dynamicFieldKeys: string[],
+  ) => {
+    const baseBeforeTerms = FIELD_ORDER.filter((k) => k !== 'terms' && k !== 'signature');
+    const orderedKeys: string[] = [
+      ...baseBeforeTerms,
+      ...dynamicFieldKeys,
+      'terms',
+      'signature',
+    ];
+    const firstKey = orderedKeys.find((k) => Boolean(errors[k])) || Object.keys(errors)[0];
     if (!firstKey || typeof document === 'undefined') return;
     const container = document.getElementById(`field-${firstKey}`);
     if (container) {
@@ -200,6 +236,18 @@ export default function StayOnlyForm({
     if (ecErr) {
       errors.emergencyContact = ecErr;
     }
+
+    const dynamicKeys: string[] = [];
+    if (activeEvent && activeEvent.custom_fields) {
+      for (const cf of activeEvent.custom_fields) {
+        const k = `event_${cf.id}`;
+        dynamicKeys.push(k);
+        if (cf.required && !(eventAnswers[cf.id] ?? '').trim()) {
+          errors[k] = `Please complete "${cf.label}".`;
+        }
+      }
+    }
+
     if (!termsAccepted) {
       errors.terms = 'You must read and accept the Buddha Village Terms & Conditions.';
     }
@@ -215,11 +263,20 @@ export default function StayOnlyForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      scrollToFirstInvalidField(errors);
+      scrollToFirstInvalidField(errors, dynamicKeys);
       return;
     }
 
     setFieldErrors({});
+    const compiledEventAnswers: CustomFieldAnswer[] | undefined = activeEvent
+      ? (activeEvent.custom_fields || [])
+          .map((cf) => ({
+            field_id: cf.id,
+            label: cf.label,
+            answer: (eventAnswers[cf.id] ?? '').trim(),
+          }))
+          .filter((a) => a.answer !== '')
+      : initialBooking?.event_answers;
     const payload: GuestBookingPayload = {
       booking_type: 'stay_only',
       guest_name: guestName.trim(),
@@ -243,6 +300,9 @@ export default function StayOnlyForm({
       form_version: 'form2-stay-only-v1.0',
       guest_signature_data: signatureData,
       guest_portal_origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+      event_id: activeEvent?.id ?? initialBooking?.event_id,
+      event_title: activeEvent?.title ?? initialBooking?.event_title,
+      event_answers: compiledEventAnswers,
     };
 
     const dispatchBackgroundPdfEmail = (
@@ -371,6 +431,8 @@ export default function StayOnlyForm({
               Fields marked with <span className="text-gold font-bold">*</span> are mandatory.
             </p>
           </div>
+
+          {activeEvent && <EventBannerHeader event={activeEvent} />}
 
           {submitError && (
             <div className="bg-red-500/10 border border-red-500/40 text-red-400 p-4 rounded-2xl mb-6 text-sm">
@@ -725,6 +787,20 @@ export default function StayOnlyForm({
               />
               {renderFieldError(fieldErrors.emergencyContact)}
             </div>
+
+            {/* Dynamic Seasonal Event Inputs (when an event campaign is active) */}
+            {activeEvent && (
+              <DynamicEventFieldsSection
+                event={activeEvent}
+                startFieldNumber={10}
+                answers={eventAnswers}
+                fieldErrors={fieldErrors}
+                onChangeAnswer={(fId, val) => {
+                  setEventAnswers((prev) => ({ ...prev, [fId]: val }));
+                  clearFieldError(`event_${fId}`);
+                }}
+              />
+            )}
 
             {/* Attached Mandatory Terms & Conditions + Digital Signature */}
             <TermsAndSignatureSection

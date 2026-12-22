@@ -230,6 +230,14 @@ func buildSheetColumns(b *models.GuestBookingSubmission) ([]string, []interface{
 
 	unified := strings.TrimSpace(os.Getenv("GOOGLE_SHEETS_TAB_NAME")) != ""
 
+	var eventAnswersParts []string
+	for _, ans := range b.EventAnswers {
+		if strings.TrimSpace(ans.Answer) != "" {
+			eventAnswersParts = append(eventAnswersParts, fmt.Sprintf("%s: %s", ans.Label, ans.Answer))
+		}
+	}
+	eventAnswersSummary := strings.Join(eventAnswersParts, " | ")
+
 	if b.BookingType == "stay_celebration" || unified {
 		headers := []string{
 			"Booking Reference",
@@ -269,6 +277,8 @@ func buildSheetColumns(b *models.GuestBookingSubmission) ([]string, []interface{
 			"Staff Declaration Signed",
 			"Staff Signed By",
 			"Staff Signed At",
+			"Event / Campaign",
+			"Event Specific Details",
 		}
 		values := []interface{}{
 			b.BookingRef,
@@ -308,6 +318,8 @@ func buildSheetColumns(b *models.GuestBookingSubmission) ([]string, []interface{
 			staffSignedLabel,
 			b.StaffName,
 			staffSignedAtStr,
+			b.EventTitle,
+			eventAnswersSummary,
 		}
 		return headers, values
 	}
@@ -341,6 +353,8 @@ func buildSheetColumns(b *models.GuestBookingSubmission) ([]string, []interface{
 		"Staff Declaration Signed",
 		"Staff Signed By",
 		"Staff Signed At",
+		"Event / Campaign",
+		"Event Specific Details",
 	}
 	values := []interface{}{
 		b.BookingRef,
@@ -370,6 +384,8 @@ func buildSheetColumns(b *models.GuestBookingSubmission) ([]string, []interface{
 		staffSignedLabel,
 		b.StaffName,
 		staffSignedAtStr,
+		b.EventTitle,
+		eventAnswersSummary,
 	}
 	return headers, values
 }
@@ -579,8 +595,8 @@ func (svc *SheetsService) ensureTabAndHeader(token, spreadsheetID, tabName strin
 		}
 	}
 
-	// Check if Row 1 has headers
-	r1Range := fmt.Sprintf("'%s'!A1:A1", strings.ReplaceAll(tabName, "'", "''"))
+	// Check if Row 1 has all current headers
+	r1Range := fmt.Sprintf("'%s'!1:1", strings.ReplaceAll(tabName, "'", "''"))
 	getR1URL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s", url.PathEscape(spreadsheetID), url.PathEscape(r1Range))
 	r1Req, _ := http.NewRequest("GET", getR1URL, nil)
 	r1Req.Header.Set("Authorization", "Bearer "+token)
@@ -596,7 +612,7 @@ func (svc *SheetsService) ensureTabAndHeader(token, spreadsheetID, tabName strin
 	}
 	_ = json.Unmarshal(r1Body, &vr)
 
-	if len(vr.Values) == 0 || len(vr.Values[0]) == 0 || fmt.Sprint(vr.Values[0][0]) == "" {
+	if len(vr.Values) == 0 || len(vr.Values[0]) < len(headers) {
 		hdrRow := make([]interface{}, len(headers))
 		for i, h := range headers {
 			hdrRow[i] = h

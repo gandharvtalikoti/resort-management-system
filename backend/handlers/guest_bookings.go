@@ -316,6 +316,9 @@ func (h *GuestBookingHandler) CreateGuestBooking(c *fiber.Ctx) error {
 		EditTokenHash:          tokenHash,
 		EditToken:              rawToken,
 		GuestPortalOrigin:      portalOrigin,
+		EventID:                strings.TrimSpace(req.EventID),
+		EventTitle:             strings.TrimSpace(req.EventTitle),
+		EventAnswers:           req.EventAnswers,
 		GuestName:              strings.TrimSpace(req.GuestName),
 		GovIDType:              govIDType,
 		GovIDNumber:            strings.TrimSpace(req.GovIDNumber),
@@ -504,6 +507,11 @@ func (h *GuestBookingHandler) UpdateGuestBookingByToken(c *fiber.Ctx) error {
 	booking.SpecialRequests = strings.TrimSpace(req.SpecialRequests)
 	booking.PaymentMode = req.PaymentMode
 	booking.EmergencyContactNumber = strings.TrimSpace(req.EmergencyContactNumber)
+	if strings.TrimSpace(req.EventID) != "" || len(req.EventAnswers) > 0 {
+		booking.EventID = strings.TrimSpace(req.EventID)
+		booking.EventTitle = strings.TrimSpace(req.EventTitle)
+		booking.EventAnswers = req.EventAnswers
+	}
 
 	if booking.BookingType == "stay_celebration" {
 		booking.CakeFlavour = strings.TrimSpace(req.CakeFlavour)

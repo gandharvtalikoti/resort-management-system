@@ -201,3 +201,12 @@ h1, h2, h3 {
 .btn-secondary:hover, .btn-ghost:hover {
   background-color: rgba(255, 203, 43, 0.1);
 }
+
+input[type="date"] {
+  color-scheme: dark;
+  cursor: pointer;
+}
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.9;
+}

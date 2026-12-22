@@ -449,12 +449,20 @@ Love · Live · Live`;
               </button>
             )}
             {userRole === 'ADMIN' && (
-              <Link
-                href="/admin/staff"
-                className="px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-hover text-xs font-medium text-foreground transition-colors"
-              >
-                👥 Staff Accounts
-              </Link>
+              <>
+                <Link
+                  href="/admin/events"
+                  className="px-3.5 py-2 rounded-xl bg-gold/15 border border-gold/40 hover:bg-gold/25 text-xs font-semibold text-gold transition-colors"
+                >
+                  📅 Event &amp; Form Calendar
+                </Link>
+                <Link
+                  href="/admin/staff"
+                  className="px-3.5 py-2 rounded-xl bg-surface hover:bg-surface-hover text-xs font-medium text-foreground transition-colors"
+                >
+                  👥 Staff Accounts
+                </Link>
+              </>
             )}
             <button
               type="button"
@@ -550,6 +558,13 @@ Love · Live · Live`;
                           {booking.booking_ref}
                         </div>
                         <div>{renderTypeBadge(booking.booking_type)}</div>
+                        {booking.event_title && (
+                          <div>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-gold border border-gold/30">
+                              ✦ {booking.event_title}
+                            </span>
+                          </div>
+                        )}
                         <div className="text-[11px] text-foreground-muted">
                           Submitted:{' '}
                           {new Date(booking.submitted_at).toLocaleString('en-IN', {
@@ -834,6 +849,33 @@ Love · Live · Live`;
                       </span>
                       <span className="text-foreground">{selectedBooking.celebration_details}</span>
                     </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Seasonal Event / Festive Answers (when submitted during an Event Campaign) */}
+              {(selectedBooking.event_title ||
+                (selectedBooking.event_answers && selectedBooking.event_answers.length > 0)) && (
+                <section>
+                  <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-gold mb-4">
+                    Seasonal Event / Festive Details
+                    {selectedBooking.event_title ? ` — ${selectedBooking.event_title}` : ''}
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gold/[0.05] border border-gold/30 rounded-2xl p-5 text-sm">
+                    {selectedBooking.event_title && (
+                      <div>
+                        <span className="text-xs text-foreground-muted block">Event Campaign</span>
+                        <span className="text-gold font-semibold">
+                          ✦ {selectedBooking.event_title}
+                        </span>
+                      </div>
+                    )}
+                    {(selectedBooking.event_answers || []).map((ans) => (
+                      <div key={ans.field_id}>
+                        <span className="text-xs text-foreground-muted block">{ans.label}</span>
+                        <span className="text-foreground font-medium">{ans.answer}</span>
+                      </div>
+                    ))}
                   </div>
                 </section>
               )}
